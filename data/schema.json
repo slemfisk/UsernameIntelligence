@@ -1,0 +1,385 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Category": {
+      "enum": [
+        "archived",
+        "art",
+        "blog",
+        "business",
+        "coding",
+        "dating",
+        "finance",
+        "gaming",
+        "health",
+        "hobby",
+        "images",
+        "misc",
+        "music",
+        "news",
+        "political",
+        "search",
+        "shopping",
+        "social",
+        "tech",
+        "video",
+        "xx NSFW xx"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "Protection": {
+      "enum": [
+        "akamai",
+        "anubis",
+        "captcha",
+        "cloudflare",
+        "cloudfront",
+        "ddos-guard",
+        "multiple",
+        "other",
+        "user-agent",
+        "user-auth"
+      ],
+      "title": "Protection",
+      "type": "string"
+    },
+    "Rate": {
+      "additionalProperties": false,
+      "description": "Site-specific politeness limits.",
+      "properties": {
+        "per_host_concurrency": {
+          "default": 1,
+          "description": "Maximum concurrent requests to this site's host.",
+          "minimum": 1,
+          "title": "Per Host Concurrency",
+          "type": "integer"
+        },
+        "min_gap_ms": {
+          "default": 0,
+          "description": "Minimum gap between requests to this host, in milliseconds.",
+          "minimum": 0,
+          "title": "Min Gap Ms",
+          "type": "integer"
+        }
+      },
+      "title": "Rate",
+      "type": "object"
+    },
+    "Site": {
+      "additionalProperties": false,
+      "description": "How to check whether an account exists on one site.",
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Explicit stable identifier (lowercase slug). When absent, the ID is derived from the name,\nso renaming the site would change its identity: set ``id`` to keep history attached.",
+          "title": "Id"
+        },
+        "name": {
+          "description": "Display name; unique (case-insensitive) within a dataset.",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "uri_check": {
+          "description": "URL requested for the check. Must contain {account} unless post_body is used.",
+          "pattern": "^https?://\\S+$",
+          "title": "Uri Check",
+          "type": "string"
+        },
+        "uri_pretty": {
+          "anyOf": [
+            {
+              "pattern": "^https?://\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "User-facing profile URL when uri_check is an API.",
+          "title": "Uri Pretty"
+        },
+        "post_body": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "POST body containing {account}. Requires headers.",
+          "title": "Post Body"
+        },
+        "headers": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "minProperties": 1,
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extra HTTP request headers.",
+          "title": "Headers"
+        },
+        "strip_bad_char": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Characters removed from the username before building the request.",
+          "title": "Strip Bad Char"
+        },
+        "e_code": {
+          "description": "HTTP status when the account exists.",
+          "maximum": 599,
+          "minimum": 100,
+          "title": "E Code",
+          "type": "integer"
+        },
+        "e_string": {
+          "description": "Response text that is present when the account exists.",
+          "title": "E String",
+          "type": "string"
+        },
+        "m_code": {
+          "description": "HTTP status when the account is missing.",
+          "maximum": 599,
+          "minimum": 100,
+          "title": "M Code",
+          "type": "integer"
+        },
+        "m_string": {
+          "description": "Response text that is present when the account is missing (may be empty).",
+          "title": "M String",
+          "type": "string"
+        },
+        "known": {
+          "description": "Verified existing accounts used for self-tests.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Known",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "cat": {
+          "$ref": "#/$defs/Category",
+          "description": "Site category."
+        },
+        "valid": {
+          "default": true,
+          "description": "false disables the site.",
+          "title": "Valid",
+          "type": "boolean"
+        },
+        "protection": {
+          "description": "Anti-automation measures observed on the site.",
+          "items": {
+            "$ref": "#/$defs/Protection"
+          },
+          "title": "Protection",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "min_len": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shortest valid username on this site.",
+          "title": "Min Len"
+        },
+        "max_len": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Longest valid username on this site.",
+          "title": "Max Len"
+        },
+        "charset": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Python regex a valid username must fully match.",
+          "title": "Charset"
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Site-specific rate limits."
+        },
+        "last_verified": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Date the definition was last confirmed working (YYYY-MM-DD).",
+          "title": "Last Verified"
+        },
+        "verified_by": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who or what verified the definition (e.g. 'ci').",
+          "title": "Verified By"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SiteStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Health status assigned by the self-test."
+        }
+      },
+      "required": [
+        "name",
+        "uri_check",
+        "e_code",
+        "e_string",
+        "m_code",
+        "m_string",
+        "known",
+        "cat"
+      ],
+      "title": "Site",
+      "type": "object"
+    },
+    "SiteStatus": {
+      "enum": [
+        "ok",
+        "degraded",
+        "broken",
+        "blocked"
+      ],
+      "title": "SiteStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A complete site dataset file.",
+  "properties": {
+    "license": {
+      "description": "License text, one line per item.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "License",
+      "type": "array"
+    },
+    "authors": {
+      "description": "Contributors.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Authors",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "categories": {
+      "description": "Every valid category value; must list all of them.",
+      "items": {
+        "$ref": "#/$defs/Category"
+      },
+      "minItems": 1,
+      "title": "Categories",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "sites": {
+      "description": "Site definitions.",
+      "items": {
+        "$ref": "#/$defs/Site"
+      },
+      "title": "Sites",
+      "type": "array"
+    }
+  },
+  "required": [
+    "license",
+    "authors",
+    "categories",
+    "sites"
+  ],
+  "title": "Username Intelligence site dataset",
+  "type": "object"
+}

@@ -1,0 +1,40 @@
+# The only public entry point: TLS, HSTS, and a reverse proxy to the dashboard. The API is
+# never proxied here (it is reachable only from the dashboard on the internal network).
+{
+	admin off
+	# No trusted_proxies: Caddy is the edge, so any X-Forwarded-* header a client sends is
+	# ignored and replaced; the dashboard (UI_TRUSTED_PROXY_HOPS=1) reads the address Caddy saw.
+}
+
+{$DASHBOARD_DOMAIN:localhost} {
+	tls {$TLS_MODE:internal}
+
+	# the dashboard caps JSON bodies at 16 KiB itself; this stops anything larger at the edge
+	request_body {
+		max_size 64KB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-Via
+	}
+
+	reverse_proxy web:3000 {
+		# SSE: pass every event through immediately
+		flush_interval -1
+		header_down -Server
+	}
+
+	log {
+		output stdout
+		format filter {
+			request>headers delete
+			resp_headers delete
+			request>uri query {
+				delete username
+				delete site_id
+			}
+		}
+	}
+}

@@ -1,0 +1,77 @@
+# Quality and security gates. Everything runs against local mock servers: no job contacts the
+# sites in the dataset. Actions are pinned to major-version tags; pin them to full commit SHAs
+# for stronger supply-chain guarantees (dependabot proposes the bumps either way).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.15"
+      - run: uv sync --frozen # fails if uv.lock doesn't match pyproject.toml
+      - run: uv run ruff check src tests
+      - run: uv run ruff format --check src tests
+      - run: uv run mypy
+      # three consecutive runs: flaky tests are failures
+      - run: for i in 1 2 3; do uv run pytest -q -p no:cacheprovider || exit 1; done
+
+  web:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci # fails if package-lock.json doesn't match package.json
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run check:secrets # production build with sentinel secrets; fails on any hit
+
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.15"
+      - name: Python vulnerabilities (locked versions)
+        run: |
+          uv export --frozen --no-emit-project --format requirements-txt > requirements.txt
+          uv tool run pip-audit --strict -r requirements.txt
+      - name: npm vulnerabilities (locked versions)
+        working-directory: web
+        run: npm audit --audit-level=moderate
+
+  images:
+    runs-on: ubuntu-24.04
+    needs: [python, web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build both images (no secrets are available to the build)
+        run: |
+          docker build -f deploy/api.Dockerfile -t username-intel-api:ci .
+          docker build -f deploy/web.Dockerfile -t username-intel-web:ci web
+      - name: No env files or secrets inside the images
+        run: |
+          for image in username-intel-api:ci username-intel-web:ci; do
+            if docker run --rm --entrypoint sh "$image" -c 'find / -xdev \( -name "*.env" -o -name ".env*" \) -not -path "/proc/*" 2>/dev/null | grep -v example' ; then
+              echo "env file found in $image"; exit 1
+            fi
+          done

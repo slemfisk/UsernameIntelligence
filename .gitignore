@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+# runtime data: databases, WAL files, backups (they contain searched usernames)
+var/
+*.db
+*.db-wal
+*.db-shm
+*.bak
+*.last-backup.json
+# secrets: deployment env files (the *.example templates are committed)
+deploy/*.env
+.env
+.env.*
+!.env.example
+# local tooling
+.playwright-mcp/

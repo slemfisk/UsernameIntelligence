@@ -1,0 +1,13 @@
+.venv
+.git
+.mypy_cache
+.ruff_cache
+.pytest_cache
+**/__pycache__
+web
+tests
+var
+deploy/*.env
+*.db
+*.db-*
+*.bak

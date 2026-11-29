@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+/* Obsidian/slate surfaces, hairline borders, one cyan accent, amber for warnings. */
+@theme {
+  --color-ink-950: #07090d;
+  --color-ink-900: #0b0e14;
+  --color-ink-850: #10141c;
+  --color-ink-800: #151a24;
+  --color-ink-700: #1e2532;
+  --color-ink-600: #2a3344;
+  --color-ink-400: #6b7588;
+  --color-ink-300: #8d97aa;
+  --color-ink-200: #b6bfce;
+  --color-ink-100: #e3e8f0;
+
+  --color-accent: #22d3ee;
+  --color-accent-dim: #0e7490;
+  --color-warn: #f59e0b;
+  --color-warn-dim: #78350f;
+  --color-danger: #f87171;
+  --color-danger-dim: #7f1d1d;
+
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-ink-950);
+  color: var(--color-ink-100);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1; /* tabular numbers for counters and tables */
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}

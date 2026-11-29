@@ -1,0 +1,80 @@
+# Single-instance deployment: Caddy (TLS, the only published ports) -> dashboard -> API.
+#
+#   cp api.env.example api.env && cp web.env.example web.env   # fill in, chmod 600
+#   docker compose up -d --build
+#
+# Exactly ONE api container per database volume: never scale it (docker compose up --scale
+# api=2 would run two writers on one SQLite file and split rate limits and job control).
+name: username-intel
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  api:
+    <<: *hardening
+    build: { context: .., dockerfile: deploy/api.Dockerfile }
+    image: username-intel-api:local
+    env_file: [api.env]
+    volumes: [api-data:/data]
+    tmpfs: [/tmp]
+    # egress: the scans themselves. No published ports.
+    networks: [internal, egress]
+    mem_limit: 512m
+    # uvicorn waits up to 10 s for open streams, then the app's own shutdown runs
+    stop_grace_period: 20s
+
+  web:
+    <<: *hardening
+    build: { context: ../web, dockerfile: ../deploy/web.Dockerfile }
+    image: username-intel-web:local
+    env_file: [web.env]
+    environment:
+      UI_API_BASE_URL: http://api:8000
+      UI_TRUSTED_PROXY_HOPS: "1" # exactly one proxy (Caddy) in front
+    tmpfs: [/tmp, "/app/.next/cache"]
+    depends_on:
+      api: { condition: service_healthy }
+    # no published ports: only Caddy can reach it
+    networks: [internal, edge]
+    mem_limit: 384m
+    stop_grace_period: 10s
+
+  proxy:
+    <<: *hardening
+    image: caddy:2.10-alpine
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTP_PORT:-80}:80"
+    environment:
+      DASHBOARD_DOMAIN: ${DASHBOARD_DOMAIN:-localhost}
+      TLS_MODE: ${TLS_MODE:-internal}
+    cap_add: [NET_BIND_SERVICE]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web: { condition: service_healthy }
+    networks: [edge]
+    mem_limit: 128m
+
+networks:
+  # dashboard <-> API only; no route to the internet
+  internal: { internal: true }
+  # Caddy <-> dashboard
+  edge: {}
+  # API -> the sites it checks
+  egress: {}
+
+volumes:
+  api-data: {}
+  caddy-data: {}
+  caddy-config: {}
