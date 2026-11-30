@@ -218,15 +218,26 @@ threat is gone. "Remaining weakness" lists what is still open.
     from the templates.
   - **Pinning:** `USERNAME_INTEL_DATASET_SHA256` pins the checksum.
   - **Packaging:** the dataset is copied into the image read-only.
+  - **Regexes (Phase 8):** `charset` patterns must stay in a backtracking-bounded subset (no
+    groups, alternation, backreferences or lookarounds; at most 3 variable quantifiers; 200
+    characters), and matched input is capped at 256 characters. Before this, `^(a+)+$` took 2 s
+    at 26 characters and doubled with each character.
+  - **Literal matching:** soft-404 phrases from the dataset are always escaped.
+  - **Size:** the file is capped at 32 MiB, and absurd nesting is refused.
+  - **Audit:** `username-intel dataset audit` reports errors, security exclusions and quality
+    warnings without changing the file.
 - **Remaining weakness:**
   - Whoever controls the dataset decides which public hosts the API contacts.
-  - A pathological regex could be slow (Python `re` has no timeout).
-- **Mitigation:** review dataset changes like code, and pin the checksum in `api.env`.
+  - The regex subset bounds cost but doesn't prove a pattern correct.
+- **Mitigation:** review dataset changes like code, run `dataset audit` in review, and pin the
+  checksum in `api.env`.
 - **Tests:**
   - `tests/test_dataset.py::test_schema_rejects_structural_violations` and
     `test_duplicate_json_keys_rejected`;
   - `tests/test_registry.py::test_disabled_and_policy_invalid_sites_are_excluded` and
-    `test_default_policy_allows_only_dataset_hosts`.
+    `test_default_policy_allows_only_dataset_hosts`;
+  - `tests/test_regex_safety.py` (catastrophic patterns rejected, worst allowed patterns timed at
+    the cap) and `tests/test_quality.py::test_audit_separates_severities_and_never_modifies_the_file`.
 
 ### 12. Resource exhaustion
 - **Surface:** request bodies, scans, SSE streams, exports, logs and memory.
@@ -240,7 +251,9 @@ threat is gone. "Remaining weakness" lists what is still open.
   - **Containers:** memory and PID limits, and Docker log rotation.
 - **Remaining weakness:**
   - All limiters are per process and in memory.
-  - Python regex and Node JSON parsing are not time-bounded.
+  - Python regex cost is bounded by the dataset subset and input cap (Phase 8), not by a
+    timer. Response JSON deeper than 64 levels is not parsed. Node JSON parsing of BFF bodies
+    is bounded only by the 16 KiB body cap.
   - Slowloris-style connections are left to Caddy's and uvicorn's defaults.
 - **Mitigation:** run only behind Caddy, and keep the container memory limits.
 - **Tests:**
@@ -288,6 +301,9 @@ threat is gone. "Remaining weakness" lists what is still open.
     first, and automatic verified backups before migrations.
 - **Remaining weakness:** `synchronous=NORMAL` can lose the last transactions on power loss (not
   corruption). Backups are only as recent as the last run.
+- **Phase 9:** `deploy/backup.sh` writes age-encrypted, verified backups off the volume, and
+  `deploy/restore.sh --rehearse` restores into a separate location (verified in
+  `deploy/tests/integration.sh`). Recovery procedure: `docs/operations.md`.
 - **Mitigation:** schedule backups (`docs/operations.md` § backups) and test restores.
 - **Tests:**
   - `tests/test_storage.py::test_corrupt_files_are_detected`;
@@ -341,9 +357,11 @@ threat is gone. "Remaining weakness" lists what is still open.
     git-ignored.
 - **Remaining weakness:**
   - Environment variables are visible to anyone who can run `docker inspect` on the host.
-  - The project directory isn't a git repository yet, so there is no history to scan.
+  - gitleaks covers known secret formats; a custom secret format could slip past it.
 - **Mitigation:** restrict Docker access on the host, keep `deploy/*.env` at mode 600, and move to
   Docker secrets or a vault if more people get host access.
+- **Phase 9:** gitleaks (pinned by digest) scans the git history and the working tree, locally
+  (clean on 2026-11-30) and in CI on every push.
 - **Tests:**
   - `tests/test_api.py::test_tokens_never_reach_the_logs`;
   - `tests/test_api_ops.py::test_logs_hold_no_usernames_queries_or_tokens` and
@@ -362,9 +380,38 @@ threat is gone. "Remaining weakness" lists what is still open.
   - **Images:** minimal (`python:3.12-slim`, `node:22-bookworm-slim`), and containers run as
     non-root.
 - **Remaining weakness:**
-  - Base images and actions are pinned by tag, not digest or SHA.
   - Lockfiles pin versions and hashes, but a compromised release published *before* locking
     would be trusted.
-- **Mitigation:** pin image digests and action SHAs for production builds, and review the diffs of
-  dependency updates.
-- **Tests:** CI job `audit`; `uv lock --check` / `npm ci` fail on lockfile drift.
+  - Pins must be kept current, or security fixes stop arriving.
+- **Mitigation:** review the diffs of dependency updates, and merge digest and SHA bump PRs
+  promptly.
+- **Phase 9:** every base image is pinned by digest, and every action by full commit SHA.
+- **Phase 10:**
+  - `deploy/tests/check-pins.sh` enforces those pins in CI;
+  - Dependabot also watches the Caddy pin (`docker-compose`) and the test Dockerfiles;
+  - `.gitattributes` keeps shell scripts LF in Windows checkouts. A CRLF `backup.sh` fails
+    under `sh` on Linux.
+- **Tests:** CI job `audit`; `uv lock --check` / `npm ci` fail on lockfile drift; CI job
+  `secrets` (pin check).
+
+## Phase 10 changes to the attack surface
+
+- **Response processing:** a malformed or truncated JSON body can no longer produce `found`
+  (integrity stage before any verdict; `tests/test_detection_phase10.py`). This removes a way for
+  a site, or anything able to truncate its responses, to fabricate positive answers.
+- **New endpoint `GET /api/v1/datasets/readiness`:**
+  - bearer-authenticated like `/sites`;
+  - returns dataset metadata and counts, never searched usernames;
+  - computed once from the file the API loaded, under the API's own URL policy;
+  - refuses (503) if the file on disk no longer matches.
+  - The dashboard reads it server-side; there is no new BFF route.
+- **Live evaluation guard rails:**
+  - an attributable written-authorization record with validity dates is required, and every
+    host must be in an approved list;
+  - the run stops on access denial (HTTP 401/403/407/429 of any kind), unexpected redirects or
+    repeated server errors;
+  - the report records the authorization reference, never the authorizer's name or usernames.
+- **Optional `USERNAME_INTEL_LIVE_REPORT`:**
+  - read once, from the API's data volume;
+  - a report for another dataset checksum, or a synthetic one, is ignored;
+  - it can only change the readiness status shown, never which sites are scanned.

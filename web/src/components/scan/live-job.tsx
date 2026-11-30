@@ -165,7 +165,7 @@ export function LiveJob({ initial }: { initial: JobT }) {
                 <VerdictBadge verdict={r.verdict} />
                 <span className="text-ink-100">{r.site}</span>
                 <Mono>{r.username}</Mono>
-                <span className="text-xs text-ink-400">confidence {r.confidence.toFixed(2)} ({r.confidence_level})</span>
+                <span className="text-xs text-ink-400" title="Heuristic evidence strength, not a probability">confidence {r.confidence.toFixed(2)} ({r.confidence_level}, heuristic)</span>
               </li>
             ))}
           </ul>

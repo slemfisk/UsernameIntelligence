@@ -193,6 +193,26 @@
           "type": "array",
           "uniqueItems": true
         },
+        "missing_test": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Usernames confirmed NOT to exist on the site, for live evaluation and dataset readiness\n(Phase 10). Optional; a site needs at least 2 to be eligible for ``verified``.",
+          "title": "Missing Test"
+        },
         "cat": {
           "$ref": "#/$defs/Category",
           "description": "Site category."
@@ -305,6 +325,38 @@
           ],
           "default": null,
           "description": "Health status assigned by the self-test."
+        },
+        "languages": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Languages the site answers in (BCP 47, e.g. [\"de\", \"en\"]); selects the generic\nnot-found phrase collections. Without it, only English phrases are used.",
+          "title": "Languages"
+        },
+        "soft_404": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoftNotFound"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Site-specific soft-404 signs (see SoftNotFound)."
         }
       },
       "required": [
@@ -329,6 +381,55 @@
       ],
       "title": "SiteStatus",
       "type": "string"
+    },
+    "SoftNotFound": {
+      "additionalProperties": false,
+      "description": "Site-specific signs of a \"not found\" page that is served with the existence status (a\nsoft 404). Every entry is matched literally (never as a regex) and conservatively.",
+      "properties": {
+        "titles": {
+          "description": "Phrases that mark the not-found page, matched case-insensitively on whole words in the\npage title or first heading, in any language.",
+          "items": {
+            "maxLength": 200,
+            "minLength": 3,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Titles",
+          "type": "array"
+        },
+        "redirect_paths": {
+          "description": "Path prefixes the site redirects missing profiles to (e.g. \"/explore\").",
+          "items": {
+            "pattern": "^/\\S{0,200}$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Redirect Paths",
+          "type": "array"
+        },
+        "canonical_paths": {
+          "description": "Path prefixes of the not-found page's canonical URL (link rel=canonical / og:url).",
+          "items": {
+            "pattern": "^/\\S{0,200}$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Canonical Paths",
+          "type": "array"
+        },
+        "fingerprints": {
+          "description": "Response fingerprints (``username-intel`` fingerprint, 16 hex digits) of known\nnot-found pages.",
+          "items": {
+            "pattern": "^[0-9a-f]{16}$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Fingerprints",
+          "type": "array"
+        }
+      },
+      "title": "SoftNotFound",
+      "type": "object"
     }
   },
   "additionalProperties": false,

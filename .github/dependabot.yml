@@ -20,6 +20,10 @@ updates:
       npm-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: docker
+    directories: [/deploy, /deploy/tests]
+    schedule: { interval: weekly }
+  # the Caddy image is pinned in compose.yaml, which the docker ecosystem does not read
+  - package-ecosystem: docker-compose
     directory: /deploy
     schedule: { interval: weekly }
   - package-ecosystem: github-actions

@@ -161,6 +161,9 @@ def _result_from_row(row: sqlite3.Row) -> ResultRow:
             "error_kind": row["error_kind"],
             "started_at": row["started_at"],
             "finished_at": row["checked_at"],
+            "explanation": (
+                json.loads(row["explanation_json"]) if row["explanation_json"] else None
+            ),
         }
     )
 
@@ -807,6 +810,9 @@ class Repository:
             row.error_kind,
             _ts(row.started_at),
             _ts(row.finished_at),
+            None
+            if row.explanation is None
+            else _dumps(row.explanation.model_dump(mode="json"), 4096, "explanation"),
         )
 
     @staticmethod
@@ -826,8 +832,8 @@ class Repository:
 _INSERT_RESULT = (
     "INSERT INTO results (job_id, seq, username, site_id, site_name, category, verdict,"
     " confidence, confidence_level, reason, evidence_json, http_status, url, attempts,"
-    " error_kind, started_at, checked_at)"
-    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    " error_kind, started_at, checked_at, explanation_json)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 _INSERT_SKIPPED = (
     "INSERT INTO skipped_checks (job_id, seq, username, site_id, site_name, category, reason,"

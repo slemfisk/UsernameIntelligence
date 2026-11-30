@@ -20,6 +20,7 @@ from username_intel.engine.url_policy import (
     template_host,
 )
 from username_intel.models import ACCOUNT, Site
+from username_intel.regex_safety import bounded_fullmatch
 
 MAX_USERNAME_LENGTH = 100
 _PLAIN = re.compile(r"[A-Za-z0-9._-]+")
@@ -87,7 +88,7 @@ def site_username(site: Site, username: str) -> str:
         name = name.replace(ch, "")
     if not name or set(name) == {"."}:
         raise NotApplicableError("username is empty after strip_bad_char")
-    if site.charset and not re.fullmatch(site.charset, name):
+    if site.charset and not bounded_fullmatch(site.charset, name):  # capped input length
         raise NotApplicableError("username does not match the site's charset")
     if (site.min_len and len(name) < site.min_len) or (site.max_len and len(name) > site.max_len):
         raise NotApplicableError("username length is outside the site's limits")

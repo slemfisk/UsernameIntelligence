@@ -131,6 +131,15 @@ MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX site_identities_fingerprint ON site_identities (uri_fingerprint)",
         ),
     ),
+    Migration(
+        3,
+        "structured explanation per result (rule, decisive and conflicting signals)",
+        (
+            """ALTER TABLE results ADD COLUMN explanation_json TEXT
+                CHECK (explanation_json IS NULL
+                       OR (json_valid(explanation_json) AND length(explanation_json) <= 4096))""",
+        ),
+    ),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

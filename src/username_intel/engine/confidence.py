@@ -42,7 +42,9 @@ WEIGHTS: dict[SignalKind, Weight] = {
     SignalKind.M_STRING_TEXT: Weight(0.6, _N),
     SignalKind.PROFILE_METADATA: Weight(0.4, _F),
     SignalKind.SOFT_404: Weight(0.6, _N),
+    SignalKind.SOFT_404_SITE: Weight(0.75, _N),
     SignalKind.REDIRECT_AWAY: Weight(0.5, _N),
+    SignalKind.REDIRECT_ELSEWHERE: Weight(0.3, None, frozenset({_F})),
     SignalKind.GENERIC_RESPONSE: Weight(0.8, None, frozenset({_F})),
     SignalKind.SUGGESTIVE_BLOCK: Weight(0.3, None, frozenset({_F, _N})),
 }

@@ -131,6 +131,41 @@ describe("results explorer", () => {
     expect(router.replace).toHaveBeenLastCalledWith(`/jobs/${JOB_ID}/results?verdict=blocked&offset=50`, { scroll: false });
   });
 
+  it("explains a verdict when the API sends an explanation, and works without one", async () => {
+    const explained = result({
+      site_id: "steam",
+      site: "Steam",
+      verdict: "unknown",
+      explanation: {
+        rule: "redirected_elsewhere",
+        decisive: [],
+        conflicting: ["redirect_elsewhere"],
+        uncertainty: "redirected away from the profile URL; that alone does not show the account is missing",
+        affected_by_blocking: false,
+        transport_error: null,
+      },
+    });
+    mockFetch(() => ({ body: { ...page([explained, result()]), job_id: JOB_ID, state: "completed" } }));
+    render(<ResultsExplorer job={job({ state: "completed" })} categories={[]} />);
+    const table = (await screen.findAllByText("Steam")) && (document.querySelector('[data-layout="table"]') as HTMLElement);
+    const row = within(table).getByText("Steam").closest("tr") as HTMLElement;
+    expect(within(row).getByText("redirected_elsewhere")).toBeInTheDocument();
+    expect(within(row).getByText(/does not show the account is missing/)).toBeInTheDocument();
+    const plain = within(table).getByText("GitHub").closest("tr") as HTMLElement;
+    expect(within(plain).queryByText("Rule")).toBeNull(); // pre-Phase-8 rows: no explanation
+  });
+
+  it("marks confidence as heuristic and never presents absence as proof", async () => {
+    mockFetch(() => ({ body: { ...page([result()]), job_id: JOB_ID, state: "completed" } }));
+    render(<ResultsExplorer job={job({ state: "completed" })} categories={[]} />);
+    const table = (await screen.findAllByText("GitHub")) && (document.querySelector('[data-layout="table"]') as HTMLElement);
+    const row = within(table).getByText("GitHub").closest("tr") as HTMLElement;
+    expect(within(row).getByText(/\(heuristic\)/)).toBeInTheDocument();
+    expect(within(row).getByTitle(/Not a probability/)).toBeInTheDocument();
+    expect(screen.getByText(/never evidence of absence/)).toBeInTheDocument();
+    expect(screen.getByText(/not that the person has no account anywhere/)).toBeInTheDocument();
+  });
+
   it("shows an empty state and API errors", async () => {
     mockFetch(() => ({ status: 503, body: { error: { code: "storage_unavailable", message: "Job storage is temporarily unavailable." } } }));
     render(<ResultsExplorer job={job()} categories={[]} />);

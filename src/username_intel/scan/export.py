@@ -16,8 +16,9 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from username_intel.engine.common import Verdict
-from username_intel.engine.confidence import DISCLAIMER
+from username_intel.engine.check import CheckResult
+from username_intel.engine.common import SignalKind, Verdict
+from username_intel.engine.confidence import DISCLAIMER, Effect
 from username_intel.models import Category
 from username_intel.scan.job import ScanConfig, ScanJob, utcnow
 from username_intel.scan.results import JobState, ScanRecord, SkippedCheck
@@ -44,6 +45,22 @@ class Evidence(_Model):
     detail: str
 
 
+class Explanation(_Model):
+    """Why this verdict (Phase 8). Never contains response bodies or secrets."""
+
+    rule: str
+    """The detection rule applied, e.g. "status_and_existence_signature"."""
+    decisive: tuple[str, ...]
+    """Signals that support the verdict."""
+    conflicting: tuple[str, ...]
+    """Signals that point the other way (they lower confidence)."""
+    uncertainty: str | None
+    """Why the result is not a determination (unknown / blocked / error), else None."""
+    affected_by_blocking: bool
+    """Access control was detected (definitive, or a suggestive marker on the page)."""
+    transport_error: str | None
+
+
 class ResultRow(_Model):
     site_id: str
     site: str
@@ -60,6 +77,8 @@ class ResultRow(_Model):
     error_kind: str | None
     started_at: datetime
     finished_at: datetime
+    explanation: Explanation | None = None
+    """Absent in reports and rows written before Phase 8."""
 
 
 class SkippedRow(_Model):
@@ -101,6 +120,22 @@ class ScanReport(_Model):
     )
 
 
+_UNDECIDED = frozenset({Verdict.UNKNOWN, Verdict.BLOCKED, Verdict.ERROR})
+
+
+def explain(r: CheckResult) -> Explanation:
+    contributions = r.confidence.contributions
+    return Explanation(
+        rule=r.rule or "unspecified",
+        decisive=tuple(c.kind.value for c in contributions if c.effect is Effect.SUPPORTS),
+        conflicting=tuple(c.kind.value for c in contributions if c.effect is Effect.CONTRADICTS),
+        uncertainty=sanitize(r.reason) if r.verdict in _UNDECIDED else None,
+        affected_by_blocking=r.verdict is Verdict.BLOCKED
+        or any(s.kind is SignalKind.SUGGESTIVE_BLOCK for s in r.signals),
+        transport_error=r.error.kind.value if r.error else None,
+    )
+
+
 def result_row(record: ScanRecord) -> ResultRow:
     r = record.result
     return ResultRow(
@@ -127,6 +162,7 @@ def result_row(record: ScanRecord) -> ResultRow:
         error_kind=r.error.kind.value if r.error else None,
         started_at=record.started_at,
         finished_at=record.finished_at,
+        explanation=explain(r),
     )
 
 

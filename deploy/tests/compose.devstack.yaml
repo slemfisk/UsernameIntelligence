@@ -1,0 +1,17 @@
+# TEST-ONLY override for deploy/tests/integration.sh: the API service runs the dev stack (real
+# API on local mock sites inside the container), so scans, SSE and shutdown can be exercised
+# end to end through Caddy without contacting any real site.
+services:
+  api:
+    # relative to the project directory (deploy/), like every path in compose.yaml
+    build: { context: .., dockerfile: deploy/tests/devstack.Dockerfile }
+    image: username-intel-devstack:test
+    read_only: false
+    command:
+      - /app/.venv/bin/python
+      - tests/dev_stack.py
+      - --host=0.0.0.0
+      - --port=8000
+      - --token=${IT_TOKEN:?set by integration.sh}
+      - --db=/data/username-intel.db
+    stop_grace_period: 20s

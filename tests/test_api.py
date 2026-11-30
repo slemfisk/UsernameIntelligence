@@ -59,6 +59,7 @@ async def test_openapi_documents_every_endpoint(api: Api) -> None:
         f"{V1}/status",
         f"{V1}/sites",
         f"{V1}/categories",
+        f"{V1}/datasets/readiness",
         f"{V1}/jobs",
         f"{V1}/jobs/{{job_id}}",
         f"{V1}/jobs/{{job_id}}/events",
@@ -206,6 +207,30 @@ async def test_sites_filters(api: Api) -> None:
     big = await api.client.get(f"{V1}/sites", params={"limit": 201}, headers=auth(ALICE))
     assert big.status_code == 422
     assert big.json()["error"]["code"] == "limit_too_high"
+
+
+async def test_dataset_readiness(api: Api) -> None:
+    assert (await api.client.get(f"{V1}/datasets/readiness")).status_code == 401
+    r = await api.client.get(f"{V1}/datasets/readiness", headers=auth(ALICE))
+    body = r.json()
+    assert r.status_code == 200
+    assert body["dataset_sha256"] == api.services.registry.sha256
+    assert body["live_report"] is None
+    assert body["totals"]["verified"] == 0  # no live evidence is configured: never verified
+    # judged under the policy the API runs with: the sites it scans are not "excluded" here
+    assert body["totals"]["excluded"] == len(api.services.registry.excluded)
+    assert body["totals"]["enabled"] == len(api.services.registry.sites)
+    statuses = ("rejected", "excluded", "needs_work", "unverified", "verified")
+    assert sum(body["totals"][s] for s in statuses) == body["totals"]["total"] == len(body["sites"])
+    assert all(s["verification_gaps"] for s in body["sites"])
+
+
+async def test_dataset_readiness_refuses_to_describe_another_dataset(api: Api) -> None:
+    await api.client.get(f"{V1}/datasets/readiness", headers=auth(ALICE))
+    assert api.services.readiness is not None
+    api.services.readiness = api.services.readiness.model_copy(update={"dataset_sha256": "0" * 64})
+    r = await api.client.get(f"{V1}/datasets/readiness", headers=auth(ALICE))
+    assert (r.status_code, r.json()["error"]["code"]) == (503, "readiness_unavailable")
 
 
 async def test_categories(api: Api) -> None:

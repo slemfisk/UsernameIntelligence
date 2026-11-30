@@ -11,6 +11,8 @@ import { GET as getJob } from "@/app/api/jobs/[id]/route";
 import { GET as listJobs, POST as createJob } from "@/app/api/jobs/route";
 import { GET as sites } from "@/app/api/sites/route";
 
+import { api } from "@/lib/server/api";
+
 import { API_TOKEN, body, configure, ctx, ORIGIN, PASSWORD, req, sessionCookie } from "../support/bff";
 
 const cancel = cancelRoute.POST;
@@ -300,6 +302,33 @@ describe("error mapping", () => {
     const out = await body(await categories(await req("/api/categories")));
     expect(out.status).toBe(502);
     expect(out.json).toMatchObject({ error: { code: "bad_upstream_response" } });
+  });
+
+  it("dataset readiness: fetched server-side with the token, schema-checked", async () => {
+    let auth: string | undefined;
+    const report = {
+      dataset_version: "v",
+      dataset_sha256: "s",
+      refused: false,
+      live_report: null,
+      live_report_ignored: null,
+      totals: { total: 0 },
+      last_verified: null,
+      sites: [],
+    };
+    upstream.on("/api/v1/datasets/readiness", (r, res) => {
+      auth = r.headers.authorization;
+      json(res, 200, report);
+    });
+    expect((await api.readiness()).totals.total).toBe(0);
+    expect(auth).toBe(`Bearer ${API_TOKEN}`);
+    upstream.on("/api/v1/datasets/readiness", (_r, res) => json(res, 200, { ...report, sites: [{ status: "verified" }] }));
+    await expect(api.readiness()).rejects.toMatchObject({ code: "bad_upstream_response" });
+    // the API's documented refusal passes through with its own explanation, not a generic 502
+    upstream.on("/api/v1/datasets/readiness", (_r, res) =>
+      json(res, 503, { error: { code: "readiness_unavailable", message: "the dataset file changed since start" } }),
+    );
+    await expect(api.readiness()).rejects.toMatchObject({ status: 503, code: "readiness_unavailable" });
   });
 
   it("upstream redirects are never followed", async () => {

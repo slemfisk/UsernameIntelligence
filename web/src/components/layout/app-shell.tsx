@@ -11,6 +11,7 @@ const NAV = [
   { href: "/", label: "Overview" },
   { href: "/scan", label: "New scan" },
   { href: "/history", label: "History" },
+  { href: "/dataset", label: "Dataset" },
   { href: "/settings", label: "Settings" },
 ] as const;
 

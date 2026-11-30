@@ -1,0 +1,7 @@
+25 sites 118 cases
+{'unknown': 23, 'blocked': 6, 'error': 6, 'tp': 35, 'fp': 1, 'tn': 45, 'fn': 1, 'precision': 0.9722, 'recall': 0.9722, 'decisive_rate': 0.7034, 'expected_agreement': 0.9576}
+  MISMATCH h-jsonv2-truncated             truth=indeterminate expected=unknown   got=found     rule=status_and_existence_signature crash=None
+  MISMATCH h-softlike-404-pipe            truth=missing       expected=not_found got=unknown   rule=no_rule_matched crash=None
+  MISMATCH h-dynamic-sidebar-conflict     truth=exists        expected=unknown   got=found     rule=status_and_existence_signature crash=None
+  MISMATCH h-fr-missing-unaccented        truth=missing       expected=not_found got=unknown   rule=no_rule_matched crash=None
+  MISMATCH h-pt-missing-unaccented        truth=missing       expected=not_found got=unknown   rule=no_rule_matched crash=None

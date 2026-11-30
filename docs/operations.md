@@ -267,6 +267,25 @@ backup fails.
 owner and 1 M results in total; cleanup runs every 10 min). Run
 `username-intel db cleanup --vacuum` to return free space to the OS.
 
+## Dataset readiness and live evidence
+
+`GET /api/v1/datasets/readiness` (dashboard: **Dataset**) and `username-intel dataset readiness`
+compute every site's status from the dataset and, optionally, one live evaluation report:
+`rejected`, `excluded`, `needs_work`, `unverified` or `verified`. Fields the dataset reports
+about itself (`status`, `last_verified`, `verified_by`) are shown, never used.
+
+A site is `verified` only with:
+- an explicit `id` and declared `languages`;
+- an existence and a not-found definition;
+- at least 2 `known` and 2 `missing_test` accounts;
+- a clean authorized live report of this exact dataset (same SHA-256), with at least 2 correct
+  answers per class and none wrong.
+
+To show live evidence, put the report in the API's data volume and set
+`USERNAME_INTEL_LIVE_REPORT=/data/live-report.json`. A synthetic report, or one for another
+dataset checksum, is ignored and the page says why. The protocol for producing one is in
+`docs/phase-10/live-evaluation-protocol.md`.
+
 ## Monitoring
 
 | Endpoint | Access | Answers |
@@ -312,6 +331,8 @@ Unfinished scans become `interrupted` at the next API start, never silently lost
 
 ## Shutdown and restarts
 
+The sequence is verified end to end by `deploy/tests/integration.sh`.
+
 - **API:** `docker compose stop` sends SIGTERM, and uvicorn waits up to 10 s for open streams.
   The app then:
   1. stops accepting jobs (503);
@@ -319,20 +340,214 @@ Unfinished scans become `interrupted` at the next API start, never silently lost
   3. ends SSE streams;
   4. closes the database.
 
-  `stop_grace_period` is 20 s; verified exit code 0 with `api.stopped` logged.
-- **Dashboard:** it exits on SIGTERM (exit code 143) without draining. It holds no state except
-  sessions, which a restart ends by design, and open progress streams reconnect when it is back.
-  Scans continue in the API.
+  `stop_grace_period` is 20 s. Verified: exit code 0, and the running scan reads `cancelled`.
+- **Dashboard:** on SIGTERM, Next.js stops accepting connections and waits for in-flight requests
+  (`server.close()`). `web/src/lib/server/shutdown.ts` then ends every open live-progress relay
+  *cleanly*:
+  - `/api/ready` answers 503 and new relays are refused (the page falls back to polling);
+  - the browser's EventSource reconnects with `Last-Event-ID` once the dashboard is back;
+  - scans continue in the API and no event is lost.
+
+  Measured drain: 6–7 s; `stop_grace_period` is 15 s. Next.js exits with code 143 by design after
+  a SIGTERM drain; that is not a crash. Sessions live in memory, so a restart signs everyone out.
+- **Order for planned maintenance:** stop Caddy (no new traffic), then the dashboard (drain), then
+  the API (records running scans as cancelled). Start in reverse; the health checks enforce it.
 - **API unavailable:** the dashboard shows `api_unavailable` and `/api/ready` answers 503.
 - **Dashboard unavailable:** Caddy answers 502, and scans continue.
+
+## Encrypted off-host backups
+
+`deploy/backup.sh` and `deploy/restore.sh` wrap the WAL-consistent `db backup` / `db restore`
+commands with [age](https://age-encryption.org) public-key encryption.
+
+```sh
+age-keygen -o identity.txt                    # on an OFFLINE machine; keep identity.txt there
+age-keygen -y identity.txt                    # the public recipient, age1...: the only key the host needs
+AGE_RECIPIENT=age1... sh backup.sh /mnt/backup # online, encrypted; then ship off host
+AGE_IDENTITY=identity.txt sh restore.sh --rehearse /mnt/backup/username-intel-<ts>.db.age
+```
+
+**What `backup.sh` does:**
+1. backs up and integrity-checks *inside* the API container;
+2. streams the copy straight into `age`, so the plaintext never touches the host disk;
+3. deletes the plaintext copy from the volume;
+4. records a SHA-256 of the ciphertext.
+
+**Off host:** ship the `.age` file and its `.sha256` with rsync, rclone or object storage, under a
+write-only credential if you can, and keep at least 7 daily and 4 weekly copies.
+
+**Retention on the host:** `BACKUP_KEEP=N` keeps only the N newest encrypted backups in the
+destination directory (by the UTC timestamp in the name); other files are never touched.
+Retention at the off-host destination is that service's job (object lifecycle rules, rclone
+`--max-age`, or versioning).
+
+**Schedule and alert on failure.** `backup.sh` exits non-zero on any failure (`set -eu`). A
+backup that fails silently is the same as no backup, so run it from a systemd timer with
+`OnFailure=`, or from cron with an alert:
+
+```ini
+# /etc/systemd/system/username-intel-backup.service
+[Unit]
+Description=Username Intelligence encrypted backup
+OnFailure=username-intel-backup-alert.service   # e.g. a curl to your monitoring, or mail
+
+[Service]
+Type=oneshot
+User=operator                                   # the Docker-group operator, not root
+WorkingDirectory=/opt/username-intel/deploy
+Environment=AGE_RECIPIENT=age1...
+Environment=BACKUP_KEEP=14
+ExecStart=/bin/sh backup.sh /var/backups/username-intel
+ExecStartPost=/usr/bin/rclone copy /var/backups/username-intel offsite:username-intel
+
+# /etc/systemd/system/username-intel-backup.timer
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+```
+
+Also alert when `last_backup` in `GET /api/v1/status` is older than the RPO. That catches a
+timer that silently stopped running.
+
+**Status in this repository: not configured.** No destination, schedule or credentials exist
+yet. The scripts and the procedure are tested (`deploy/tests/integration.sh`,
+`tests/test_backup.py`). Turning them on needs an operator-provided destination, a write
+credential and an offline age identity (`docs/phase-10/operational-readiness.md`).
+
+**Never copy just `username-intel.db`.** Committed data can still be in `-wal`.
+
+**Recovery point (RPO):** the backup interval (e.g. a daily cron gives an RPO of up to 24 h). On
+top of that:
+- events from the last second before a crash (the batch window) can be lost;
+- jobs running at backup time restore as `interrupted`.
+
+**Recovery time (RTO):** decrypt + verify + stop API + restore + start takes minutes for a small
+database. `--rehearse` restores into a scratch path inside the container and never touches the
+live file. Run it monthly and after every upgrade, and measure it on your own data size.
+
+**Key loss:** without `identity.txt` the backups are unrecoverable. Keep two offline copies.
+
+## Host security requirements
+
+- **The host:** a dedicated, patched Linux host, with automatic security updates for the OS and
+  Docker Engine.
+- **Access:** SSH with keys only, no password login, and a small, named admin group.
+- **Disk:** encrypted where the provider allows it (the database holds searched usernames).
+  Monitor free space on the Docker volume path.
+- **Clock:** synchronized (NTP), because session expiry, TLS and logs depend on it.
+
+### Docker daemon access risks
+
+Membership in the `docker` group, or access to the Docker socket, is **root-equivalent** on the
+host. It can:
+- read every container's environment (secrets) with `docker inspect`;
+- read every volume, including the database and Caddy's TLS keys;
+- start privileged containers.
+
+So:
+- grant it only to the operator;
+- never mount the Docker socket into a container;
+- never expose the Docker API over TCP.
+
+### Secret visibility on the host
+
+| Where | Visible to |
+|---|---|
+| `deploy/api.env`, `deploy/web.env` | anyone who can read the files: keep them at mode 0600, owned by the operator |
+| container environments | Docker-daemon users (`docker inspect`), and `/proc/<pid>/environ` for root |
+| `identity.txt` (backup key) | must **not** be on the host at all |
+| logs | never contain secrets (tested), but do contain client IPs and job IDs |
+
+If more people get host access, move secrets to Docker secrets or a vault.
+
+### Firewall and port exposure
+
+- **Inbound:** allow only 443 (and 80 for the HTTPS redirect and ACME) to Caddy, and SSH from
+  admin addresses. Nothing else.
+- **What is published:** the API (8000) and the dashboard (3000) publish no ports. The
+  `internal` network has no internet route; only the API's `egress` network reaches the internet.
+- **Docker and host firewalls:** Docker inserts its own iptables rules. A published port bypasses
+  host firewalls like `ufw`, so the source of truth for exposure is "what Compose publishes".
+  Check it with `docker ps --format '{{.Names}} {{.Ports}}'`.
+- **Outbound:** restrict egress to 443/tcp and DNS, which is all the scans need. Docker can't
+  filter destinations itself; use the `DOCKER-USER` chain. Get the subnet from
+  `docker network inspect username-intel_egress`, for example:
+
+  ```sh
+  EGRESS=172.20.0.0/16   # the egress network's subnet
+  iptables -I DOCKER-USER -s "$EGRESS" -j DROP
+  iptables -I DOCKER-USER -s "$EGRESS" -p tcp --dport 443 -j RETURN
+  iptables -I DOCKER-USER -s "$EGRESS" -p udp --dport 53 -j RETURN
+  iptables -I DOCKER-USER -s "$EGRESS" -d 169.254.169.254 -j DROP   # cloud metadata, always
+  iptables -I DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+  ```
+
+  The application already refuses non-global addresses, ports other than 443 and hosts
+  outside the dataset. This is a second, independent layer (release-readiness DEP-5).
+
+### Secret scanning
+
+- **In CI:** gitleaks (pinned by digest) scans the full git history and the working tree on every
+  push.
+- **Locally, before committing:** run
+  `docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 git /repo --redact`.
+- **If a secret is ever committed:**
+  1. rotate it first (see below);
+  2. then rewrite history if the repository is shared;
+  3. treat the old value as public.
+
+## Incident response
+
+1. **Contain:**
+   - suspected credential theft: rotate the affected credential (see "Authentication, sessions
+     and keys"); use "Sign out everywhere";
+   - suspected host compromise: take the host offline and keep the volumes for analysis.
+2. **Preserve:** copy the container logs (`docker compose logs --no-color > incident.log`) and the
+   database, read-only, before changing anything. Logs carry request IDs that correlate dashboard
+   and API events.
+3. **Investigate:** look for `auth.login_failed` bursts, `csrf.rejected`, `rate_limited`, unknown
+   `client` addresses, unexpected `job.created` and `job.exported` events, and
+   `dataset identity` warnings (a changed dataset).
+4. **Recover:**
+   - rebuild from clean images (pinned digests);
+   - rotate every secret: API keys, session secret, password, and the backup recipient if the
+     identity may be exposed;
+   - restore data from the newest *verified* backup if integrity is in doubt.
+5. **Review:** record the timeline, the root cause and fixes. Update `docs/threat-model.md` if a
+   threat was missing.
+
+## Recovering from database corruption
+
+1. **Symptoms:** the API refuses to start (`DatabaseCorruptError`), `db check` reports problems, or
+   `storage_errors` grows in `/api/v1/status`.
+2. **Stop the API** (`docker compose stop api`). Copy the damaged `username-intel.db*` files aside
+   for analysis; don't delete them.
+3. **Rehearse the newest backup:** `AGE_IDENTITY=… sh restore.sh --rehearse <backup>.age`. It must
+   report `integrity ok`. If it doesn't, try the next older backup.
+4. **Apply it:** `sh restore.sh --apply <backup>.age`. It verifies the backup, stops the API,
+   replaces the file, removes stale WAL/SHM, and starts the API. Jobs that were active in the
+   backup come back `interrupted`.
+5. **Accept the data loss:** anything after the backup's timestamp (the recovery point) is lost.
+6. **Find the cause:** disk errors, a full disk, a host crash, or manual edits.
 
 ## Dependencies
 
 - **Lockfiles:** `uv.lock` and `web/package-lock.json` are the source of truth. CI installs with
   `uv sync --frozen` / `npm ci` and fails on drift.
-- **Updates:** dependabot opens grouped weekly PRs (Python, npm, Docker base images, GitHub
-  Actions). A PR merges only after CI passes: tests three times, types, lint, `pip-audit`,
-  `npm audit`, both images built.
+- **Immutable pins:**
+  - every Docker base image (python, node, caddy, uv, and the test-only alpine) is pinned by
+    digest;
+  - every GitHub Action is pinned by full commit SHA, with the tag in a comment;
+  - gitleaks is pinned by digest.
+- **Updates:** dependabot opens grouped weekly PRs (Python, npm, Docker digests, GitHub Actions
+  SHAs). A PR merges only after CI passes:
+  - tests three times, types and lint;
+  - both benchmarks;
+  - `pip-audit` and `npm audit`;
+  - secret scanning;
+  - both images built, and the container integration test.
 - **httpx/httpcore:**
   - They are never bumped automatically. `PinnedTransport` replaces httpx's *private* `_pool` to
     install the DNS-pinning backend, and it refuses to start if that attribute changes.

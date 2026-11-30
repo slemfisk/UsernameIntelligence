@@ -1,0 +1,120 @@
+env: Windows-11-10.0.26300-SP0 python 3.12.10 node v24.19.0 docker 29.9.3
+tree: main @ a8fcd0b + working tree
+
+### python static checks  [2026-11-30T13:43:44Z]
+$ uv run ruff check src tests
+All checks passed!
+exit=0
+$ uv run ruff format --check src tests
+94 files already formatted
+exit=0
+$ uv run mypy
+Success: no issues found in 94 source files
+exit=0
+
+### python tests x3 (Windows)  [2026-11-30T13:43:45Z]
+$ uv run pytest -q (run 1)
+843 passed, 1 skipped in 38.59s
+exit=0
+$ uv run pytest -q (run 2)
+843 passed, 1 skipped in 46.15s
+exit=0
+$ uv run pytest -q (run 3)
+843 passed, 1 skipped in 54.30s
+exit=0
+
+### python tests (Linux, python:3.12-slim devstack image, current tree)  [2026-11-30T13:46:08Z]
+Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.41
+844 passed in 35.65s
+exit=0
+
+### benchmarks and dataset  [2026-11-30T13:47:00Z]
+Label digest: 147cb6d0cc3bc518ef17a550a54b3ed2fc52bef96c69971829c4ecde9bf0a4cd
+Among decisive answers: precision 95.0%  recall 95.0%  F1 95.0%  accuracy 95.0%
+Answered as each case expects: 59/59 (100.0%)
+False-positive rate 5.0% [0.9-23.6%]  false-negative rate 5.0% [0.9-23.6%]
+exit=0
+Label digest: b12dbd64d375947c711216ff02f6cc8ed19cc1b77fa06ca4379558af646ae69e
+Among decisive answers: precision 97.2%  recall 97.2%  F1 97.2%  accuracy 97.7%
+Answered as each case expects: 117/118 (99.2%)
+False-positive rate 2.0% [0.4-10.7%]  false-negative rate 2.8% [0.5-14.2%]
+  h-dynamic-sidebar-conflict: detector says found
+exit=0
+$ uv run username-intel dataset audit --dataset data/sites.json
+data\sites.json (version 1e9a7e213a58): error 0, security 0, warning 0, info 1
+  info     never_verified [GitHub]: no last_verified date
+exit=0
+Dataset readiness (1e9a7e213a58): rejected 0, excluded 0, needs_work 0, unverified 1, verified 0 of 1 site(s), 1 enabled
+Gaps: missing explicit id 0, missing languages 0, missing not found definition 0, weak detection definition 0, fewer than 2 missing test accounts 1, url policy failures 0, regex policy failures 0, missing live evidence 1
+exit=0
+
+### frontend  [2026-11-30T13:47:03Z]
+$ npm ci --no-audit --no-fund --loglevel=error
+
+added 436 packages in 1m
+exit=0
+typecheck exit=0
+lint exit=0
+$ vitest run (run 1)
+ Test Files  6 passed (6)
+      Tests  204 passed (204)
+exit=0
+$ vitest run (run 2)
+ Test Files  6 passed (6)
+      Tests  204 passed (204)
+exit=0
+$ vitest run (run 3)
+ Test Files  6 passed (6)
+      Tests  204 passed (204)
+exit=0
+npm notice run username-intel-dashboard@0.1.0 check:secrets
+npm notice run node scripts/check-bundle-secrets.mjs
+ok: no secrets in 2249 build file(s)
+check:secrets exit=0
+found 0 vulnerabilities
+npm audit exit=0
+
+### python dependency audit  [2026-11-30T13:48:48Z]
+No known vulnerabilities found
+pip-audit exit=0
+
+### supply chain  [2026-11-30T13:49:33Z]
+$ sh deploy/tests/check-pins.sh
+all images and actions are pinned
+exit=0
+
+### secret scanning  [2026-11-30T13:49:33Z]
+1:49PM INF 1 commits scanned.
+1:49PM INF no leaks found
+exit=0
+committable files: 225
+1:49PM INF scanned ~1536144 bytes (1.54 MB) in 492ms
+1:49PM INF no leaks found
+exit=0
+
+### production images  [2026-11-30T13:49:37Z]
+sha256:181093af6d7a297764d1e4229c2dac9dee33d713f74afe14be4a0489ce0d2932
+api build exit=0
+sha256:63e015f5a23aabe3d9704c2d4c3e504fc78cc0ddb239cc94edab7d2c8311eb29
+web build exit=0
+env files in username-intel-api:rc: none
+env files in username-intel-web:rc: none
+Label digest: b12dbd64d375947c711216ff02f6cc8ed19cc1b77fa06ca4379558af646ae69e
+Answered as each case expects: 117/118 (99.2%)
+
+### container integration test (full stack)  [2026-11-30T13:50:29Z]
+  ok   api, web and proxy healthy (startup order via health checks)
+  ok   only Caddy publishes ports
+  ok   HSTS and nonce-based CSP
+  ok   login through Caddy
+  ok   SSE progress arrives through Caddy and the BFF relay
+  ok   dashboard drained in 8s and ended the open stream cleanly
+  ok   the scan kept running in the API
+  ok   reconnect resumed after event 6 and reached completion
+  ok   API stopped cleanly (exit 0) and recorded the running scan as cancelled
+  ok   backup is encrypted, integrity-checked, and no plaintext copy remains
+  ok   restore rehearsal into a separate path: integrity ok, 2 jobs
+integration test: 11 checks passed
+exit=0
+
+### done [2026-11-30T13:52:15Z]

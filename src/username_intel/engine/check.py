@@ -13,7 +13,7 @@ from username_intel.engine.builder import (
 )
 from username_intel.engine.common import Signal, Verdict
 from username_intel.engine.confidence import Confidence, score
-from username_intel.engine.detection import detect
+from username_intel.engine.detection import DecisionRule, detect
 from username_intel.engine.transport import Fetcher, TransportError
 from username_intel.engine.url_policy import PolicyViolationError
 from username_intel.models import Site
@@ -32,6 +32,8 @@ class CheckResult:
     """User-facing profile URL (uri_pretty, else uri_check). A lead to verify, not a fact."""
     attempts: int
     error: TransportError | None
+    rule: str = ""
+    """The DecisionRule that produced the verdict (Phase 8; empty for older callers)."""
 
 
 def random_username(length: int = 12) -> str:
@@ -68,6 +70,7 @@ async def check_site(
             None,
             0,
             None,
+            DecisionRule.SITE_DEFINITION_REJECTED,
         )
 
     outcome = await fetcher.fetch(request, job=job)
@@ -89,4 +92,5 @@ async def check_site(
         url=_display_url(site, name, request.url),
         attempts=outcome.attempts,
         error=outcome.error,
+        rule=detection.rule,
     )

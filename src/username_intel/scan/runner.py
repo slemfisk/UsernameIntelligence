@@ -166,6 +166,7 @@ def _internal_error(entry: RegisteredSite, username: str, exc: Exception) -> Che
         url=None,
         attempts=0,
         error=None,
+        rule="internal_error",
     )
 
 

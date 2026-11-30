@@ -1,8 +1,9 @@
 # FastAPI service image: ONE uvicorn worker (one process per database file), non-root,
 # no secrets inside (credentials come from env_file at runtime), read-only root filesystem.
-# Build context: the repository root.
-FROM python:3.12-slim AS build
-COPY --from=ghcr.io/astral-sh/uv:0.12.15 /uv /bin/uv
+# Build context: the repository root. Base images are pinned by digest (tag kept for
+# readability); dependabot proposes digest updates.
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
+COPY --from=ghcr.io/astral-sh/uv:0.12.15@sha256:62f8c047d0a0e9ece6b53fc63df902585a67a47a7f318ddec4a37db586edc8e3 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /src
 # dependencies first (cached layer), exactly as locked
@@ -11,7 +12,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data && chown app:app /data && chmod 700 /data
 COPY --from=build /app/.venv /app/.venv

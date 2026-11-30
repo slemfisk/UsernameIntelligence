@@ -170,7 +170,7 @@ async def test_migration_from_v1_keeps_data(tmp_path: Path, registry: SiteRegist
     await conn.close()
     db = await Database.open(path)
     try:
-        assert (await db.fetchone("PRAGMA user_version"))[0] == 2  # type: ignore[index]
+        assert (await db.fetchone("PRAGMA user_version"))[0] == LATEST_VERSION  # type: ignore[index]
         assert (await db.fetchone("SELECT dataset_version FROM dataset_versions"))[
             0
         ] == registry.version  # type: ignore[index]

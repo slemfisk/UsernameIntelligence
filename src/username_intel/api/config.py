@@ -100,6 +100,9 @@ class ApiSettings:
     database_path: Path = DEFAULT_DATABASE
     storage: StorageLimits = field(default_factory=StorageLimits)
     operator_principals: frozenset[str] = frozenset()
+    live_report_path: Path | None = None
+    """An authorized live evaluation report (``quality live --output``): the only evidence that
+    can make a site ``verified`` in GET /api/v1/datasets/readiness."""
 
     def __post_init__(self) -> None:
         if not self.api_keys:
@@ -125,6 +128,7 @@ class ApiSettings:
         database_path: Path = DEFAULT_DATABASE,
         storage: StorageLimits | None = None,
         operator_principals: frozenset[str] = frozenset(),
+        live_report_path: Path | None = None,
     ) -> "ApiSettings":
         return cls(
             tuple(ApiKey.from_token(p, t) for p, t in keys.items()),
@@ -134,6 +138,7 @@ class ApiSettings:
             database_path=database_path,
             storage=storage or StorageLimits(),
             operator_principals=operator_principals,
+            live_report_path=live_report_path,
         )
 
     @classmethod
@@ -169,6 +174,7 @@ class ApiSettings:
                     (s.strip() for s in env.get(f"{ENV_PREFIX}OPERATOR_PRINCIPALS", "").split(",")),
                 )
             ),
+            live_report_path=Path(p) if (p := env.get(f"{ENV_PREFIX}LIVE_REPORT")) else None,
         )
 
 

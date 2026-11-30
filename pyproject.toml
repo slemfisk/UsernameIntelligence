@@ -38,9 +38,13 @@ line-length = 100
 select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "RUF", "ANN", "PT", "PTH"]
 ignore = ["ANN401"]  # Any is the honest type for raw parsed JSON; mypy --strict still applies
 
+[tool.ruff.lint.per-file-ignores]
+# multilingual test data: Cyrillic and accented letters are intentional
+"src/username_intel/evaluation/holdout.py" = ["RUF001"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["username_intel"]
-known-local-folder = ["factories", "mock_server", "conftest", "api_support", "test_storage"]
+known-local-folder = ["factories", "mock_server", "conftest", "api_support", "test_storage", "test_detection"]
 
 [tool.mypy]
 strict = true

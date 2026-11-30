@@ -25,6 +25,10 @@ from username_intel.models import Dataset
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
 
+MAX_DATASET_BYTES = 32 * 1024 * 1024
+"""WhatsMyName's full dataset is under 1 MiB; anything this large is not a site list."""
+
+
 class DatasetError(Exception):
     """The dataset file is unreadable or invalid. ``errors`` lists every problem."""
 
@@ -100,8 +104,13 @@ def load_dataset(path: str | Path, *, expected_sha256: str | None = None) -> Loa
     """Load and fully validate a dataset file. Raises ``DatasetError`` on any problem."""
     path = Path(path)
     try:
-        text = path.read_bytes().decode("utf-8-sig")  # tolerate a BOM from Windows editors
+        raw = path.read_bytes()
+        if len(raw) > MAX_DATASET_BYTES:
+            raise DatasetError(path, [f"larger than {MAX_DATASET_BYTES} bytes"])
+        text = raw.decode("utf-8-sig")  # tolerate a BOM from Windows editors
         data = json.loads(text, object_pairs_hook=_no_duplicate_keys)
+    except RecursionError as e:  # absurd nesting: bounded by the interpreter, refused here
+        raise DatasetError(path, ["not valid JSON: nested too deeply"]) from e
     except ValueError as e:  # covers UnicodeDecodeError and JSONDecodeError
         raise DatasetError(path, [f"not valid UTF-8 JSON: {e}"]) from e
 

@@ -116,6 +116,16 @@ export const Evidence = z.object({
   detail: z.string(),
 });
 
+/** Why a verdict was reached (Phase 8). Absent on results stored before it. */
+export const Explanation = z.object({
+  rule: z.string().max(100),
+  decisive: z.array(z.string().max(100)).max(50),
+  conflicting: z.array(z.string().max(100)).max(50),
+  uncertainty: z.string().max(1000).nullable(),
+  affected_by_blocking: z.boolean(),
+  transport_error: z.string().max(100).nullable(),
+});
+
 export const ResultRow = z.object({
   site_id: z.string(),
   site: z.string(),
@@ -132,6 +142,7 @@ export const ResultRow = z.object({
   error_kind: z.string().nullable(),
   started_at: IsoDate,
   finished_at: IsoDate,
+  explanation: Explanation.nullable().optional(),
 });
 
 export const ResultsPage = z.object({
@@ -152,6 +163,32 @@ export const SitesPage = z.object({
 export const CategoriesOut = z.object({
   dataset_version: z.string(),
   items: z.array(z.object({ category: Category, sites: z.number().int().nonnegative() })),
+});
+
+/** GET /api/v1/datasets/readiness: per-site readiness, never assumed (Phase 10). */
+export const READINESS_STATUSES = ["rejected", "excluded", "needs_work", "unverified", "verified"] as const;
+export const SiteReadiness = z.object({
+  site_id: z.string(),
+  name: z.string(),
+  explicit_id: z.boolean(),
+  languages: z.array(z.string()),
+  known_accounts: z.number().int(),
+  missing_test_accounts: z.number().int(),
+  last_evaluation: z.string(),
+  reliability_evidence: z.string(),
+  warnings: z.array(z.string()),
+  verification_gaps: z.array(z.string()),
+  status: z.enum(READINESS_STATUSES),
+});
+export const DatasetReadiness = z.object({
+  dataset_version: z.string().nullable(),
+  dataset_sha256: z.string().nullable(),
+  refused: z.boolean(),
+  live_report: z.string().nullable(),
+  live_report_ignored: z.string().nullable(),
+  totals: z.record(z.string(), z.number().int()),
+  last_verified: z.string().nullable(),
+  sites: z.array(SiteReadiness),
 });
 
 export const Health = z.object({ status: z.enum(["ok", "shutting_down"]) });
@@ -239,3 +276,5 @@ export type CountsT = z.infer<typeof Counts>;
 export function isTerminalState(state: JobStateT): boolean {
   return !(ACTIVE_STATES as readonly string[]).includes(state);
 }
+export type SiteReadinessT = z.infer<typeof SiteReadiness>;
+export type DatasetReadinessT = z.infer<typeof DatasetReadiness>;

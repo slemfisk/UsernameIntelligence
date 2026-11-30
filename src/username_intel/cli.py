@@ -5,6 +5,7 @@ sites list | sites validate | sites assign-ids --output FILE
 export REPORT.json [--format csv] [--output FILE]
 db status | db migrate | db cleanup [--vacuum] | db check
 db backup DEST | db restore BACKUP [--force]
+dataset audit | quality benchmark | quality live --allowlist FILE | quality show REPORT
 jobs list | jobs show JOB_ID | jobs export JOB_ID [--format csv]
 version
 """
@@ -546,6 +547,10 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--format", choices=("json", "csv"))
     export.add_argument("--output", type=Path, help="default: stdout")
     export.set_defaults(handler=cmd_export)
+
+    from username_intel.evaluation.commands import add_commands  # keeps startup light
+
+    add_commands(sub, dataset_opts)
     return parser
 
 

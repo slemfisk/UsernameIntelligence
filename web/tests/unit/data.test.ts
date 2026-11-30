@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { initialLiveState, liveReducer } from "@/hooks/use-job-events";
 import { formatDuration, percent } from "@/lib/format";
-import { Job, ResultRow } from "@/lib/schemas";
+import { DatasetReadiness, Job, ResultRow } from "@/lib/schemas";
 import { safeNextPath, ScanUsername, scanSchema, splitUsernames } from "@/lib/validation";
 
 import { job, JOB_ID, payload, result } from "../support/fixtures";
@@ -19,6 +19,50 @@ describe("schemas", () => {
       expect(ResultRow.safeParse(result({ url })).success).toBe(false);
     },
   );
+
+  it("accept results with or without a Phase 8 explanation, but not a malformed one", () => {
+    const explanation = {
+      rule: "status_and_existence_signature",
+      decisive: ["e_string_json_structural"],
+      conflicting: [],
+      uncertainty: null,
+      affected_by_blocking: false,
+      transport_error: null,
+    };
+    expect(ResultRow.safeParse(result()).success).toBe(true); // stored before Phase 8
+    expect(ResultRow.safeParse(result({ explanation: null })).success).toBe(true);
+    expect(ResultRow.safeParse(result({ explanation })).success).toBe(true);
+    expect(ResultRow.safeParse(result({ explanation: { ...explanation, rule: "x".repeat(500) } })).success).toBe(false);
+  });
+
+  it("accept the readiness report and refuse statuses the API never sends", () => {
+    const site = {
+      site_id: "github",
+      name: "GitHub",
+      explicit_id: true,
+      languages: ["en"],
+      known_accounts: 2,
+      missing_test_accounts: 0,
+      existence_signature: "structural/text signature",
+      last_evaluation: "never",
+      reliability_evidence: "none: no authorized live evaluation of this site",
+      warnings: [],
+      verification_gaps: ["fewer than 2 missing_test accounts", "no authorized live evaluation"],
+      status: "unverified",
+    };
+    const report = {
+      dataset_version: "1e9a7e213a58",
+      dataset_sha256: "a".repeat(64),
+      refused: false,
+      live_report: null,
+      live_report_ignored: null,
+      totals: { total: 1, verified: 0, unverified: 1 },
+      last_verified: null,
+      sites: [site],
+    };
+    expect(DatasetReadiness.parse(report).sites[0]?.status).toBe("unverified");
+    expect(DatasetReadiness.safeParse({ ...report, sites: [{ ...site, status: "certified" }] }).success).toBe(false);
+  });
 
   it("refuse unknown verdicts and states (never coerced into another value)", () => {
     expect(ResultRow.safeParse({ ...result(), verdict: "maybe" }).success).toBe(false);

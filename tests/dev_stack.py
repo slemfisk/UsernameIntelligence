@@ -44,6 +44,7 @@ SITES = [  # (name, category, host, prefix, existing usernames, delay seconds)
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 inside a test container")
     parser.add_argument("--token", required=True)
     parser.add_argument("--db", type=Path, default=None)
     args = parser.parse_args()
@@ -89,6 +90,7 @@ def main() -> None:
     scheduler = Scheduler(global_limit=10, default_limits=HostLimits(4, 0))
     settings = ApiSettings.from_keys(
         {"dashboard": args.token},
+        dataset_path=sites_path,  # readiness describes the mock dataset the API loaded
         limits=Limits(progress_event_interval=0.2),
         database_path=args.db or tmp / "jobs.db",  # throwaway unless --db is given
     )
@@ -102,7 +104,7 @@ def main() -> None:
     db = args.db or tmp / "jobs.db"
     print(json.dumps({"api": f"http://127.0.0.1:{args.port}", "db": str(db)}), flush=True)
     try:
-        uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     finally:
         server.__exit__(None, None, None)
 

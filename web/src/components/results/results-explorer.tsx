@@ -37,12 +37,15 @@ function readFilters(params: URLSearchParams): ResultFilters {
 
 function Confidence({ row }: { row: ResultRowT }) {
   return (
-    <span className="inline-flex items-center gap-1.5" title={`confidence ${row.confidence}`}>
+    <span
+      className="inline-flex items-center gap-1.5"
+      title={`Heuristic evidence strength ${row.confidence}: how strongly this site's response supports the verdict. Not a probability.`}
+    >
       <span className="h-1 w-10 overflow-hidden rounded bg-ink-800" aria-hidden="true">
         <span className="block h-full bg-accent" style={{ width: `${Math.round(row.confidence * 100)}%` }} />
       </span>
       <span className="font-mono text-xs text-ink-200">{row.confidence.toFixed(2)}</span>
-      <span className="text-xs text-ink-400">{row.confidence_level}</span>
+      <span className="text-xs text-ink-400">{row.confidence_level} (heuristic)</span>
     </span>
   );
 }
@@ -55,6 +58,30 @@ function Evidence({ row }: { row: ResultRowT }) {
       </summary>
       <div className="mt-1 space-y-1 rounded border border-ink-700 bg-ink-950 p-2">
         <p className="text-ink-300">{row.reason}</p>
+        {row.explanation && (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-ink-300">
+            <dt className="text-ink-400">Rule</dt>
+            <dd className="font-mono">{row.explanation.rule}</dd>
+            {row.explanation.conflicting.length > 0 && (
+              <>
+                <dt className="text-ink-400">Conflicting</dt>
+                <dd className="font-mono text-warn">{row.explanation.conflicting.join(", ")}</dd>
+              </>
+            )}
+            {row.explanation.uncertainty && (
+              <>
+                <dt className="text-ink-400">Uncertain because</dt>
+                <dd>{row.explanation.uncertainty}</dd>
+              </>
+            )}
+            {row.explanation.affected_by_blocking && (
+              <>
+                <dt className="text-ink-400">Access control</dt>
+                <dd className="text-warn">detected; the response may not reflect the account</dd>
+              </>
+            )}
+          </dl>
+        )}
         {row.evidence.map((e, i) => (
           <p key={i} className="font-mono">
             <span className={e.effect === "supports" ? "text-accent" : e.effect === "contradicts" ? "text-warn" : "text-ink-400"}>
@@ -107,9 +134,11 @@ export function ResultsExplorer({ job, categories }: { job: JobT; categories: Ca
   return (
     <div className="space-y-4">
       <Notice tone="info">
-        Found means the site reported an account with that username: a lead to verify, not proof
-        that it belongs to a particular person. Unknown and blocked mean the site gave no reliable
-        answer; they are never counted as not found.
+        Found means the site showed a public profile signal for that username: a lead to verify, not
+        proof that it belongs to a particular person. Not found means this site showed no account for
+        this exact username, not that the person has no account anywhere. Unknown, blocked and error
+        mean the site gave no reliable answer; they are never evidence of absence. Confidence is a
+        heuristic evidence strength, not a probability.
       </Notice>
 
       <form

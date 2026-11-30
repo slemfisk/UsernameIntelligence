@@ -1,0 +1,9 @@
+# Files executed or parsed on Linux (containers, the deployment host) must keep LF line endings
+# even in a Windows checkout with core.autocrlf=true: a CRLF shell script fails under dash/sh.
+*.sh          text eol=lf
+*.Dockerfile  text eol=lf
+Dockerfile    text eol=lf
+Caddyfile     text eol=lf
+*.yaml        text eol=lf
+*.yml         text eol=lf
+*.env.example text eol=lf

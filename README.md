@@ -396,6 +396,67 @@ cd web; npm test; npm run typecheck; npm run lint; npm run build; npm run check:
 `tests/dev_stack.py` runs the real API, engine and SQLite against a local HTTPS mock server and fake
 DNS, so it never contacts external sites. It's for development only.
 
+## Detection quality (`username_intel.evaluation`)
+
+- **Benchmark:** `username-intel quality benchmark` replays a labeled synthetic corpus (59
+  fixtures, 16 sites, 7 languages, no network) through the real detection code. It reports
+  precision, recall, F1, accuracy, and the unknown, blocked and error rates, overall and per site,
+  category, language, signature and scenario.
+- **Never counted as negatives:** `unknown`, `blocked` and `error`.
+- **Confidence:** a heuristic evidence strength, not a probability. The report says whether
+  calibration is statistically justified (for synthetic data it never is).
+- **Dataset audit:** `username-intel dataset audit` lists dataset errors, security exclusions and
+  quality warnings, read-only.
+- **Live evaluation:** `quality live` is allowlisted, explicitly authorized, and stops at the first
+  block.
+- **New dataset metadata:** `languages` and `soft_404` drive multilingual and site-specific
+  not-found detection.
+- **Explanations:** every result now carries a structured `explanation` (the rule applied, and
+  the decisive and conflicting signals).
+
+Phase 9 additions:
+- **Holdout corpus:** `quality benchmark --corpus holdout` runs 118 cases in 12 languages, written
+  after the rules were frozen. It is reported separately from the original corpus, with 95%
+  Wilson intervals.
+- **Dataset readiness:** `dataset readiness` reports per-site readiness. No site is ever called
+  verified without live evidence.
+
+Phase 10 additions:
+- **Response integrity:** a body that declares or looks like JSON must be one complete, valid
+  document; otherwise the result is `unknown` (rule `response_truncated` / `response_invalid`).
+- **Matching:** not-found phrases match without accents, still whole-word and only in the
+  site's declared languages, and "404 | Site" titles count.
+- **Frozen labels:** a label digest per corpus is pinned in the tests and printed in every
+  report.
+- **Readiness:** `verified` needs complete metadata (including the new optional `missing_test`
+  accounts) and a clean live report of the exact dataset version. Readiness is in the API
+  (`GET /api/v1/datasets/readiness`) and on the dashboard's Dataset page.
+- **Live evaluation:** it needs a written authorization record with validity dates and approved
+  hosts. It stops on access denial, unexpected redirects or repeated server errors.
+
+`docs/detection-quality.md` covers the corpus, the metric definitions, the confidence
+methodology, the regex limits, and every change to result semantics.
+
+## Release readiness (Phases 9–10)
+
+- **`docs/release-readiness.md`:** the versioned release assessment, with findings by severity,
+  evidence and remediation, and the release blockers.
+- **`docs/security-review.md`:** the package for an independent external assessment, which has
+  not taken place yet.
+- **`deploy/tests/integration.sh`:** builds the real images and tests the full stack behind
+  Caddy (SSE, graceful shutdown, encrypted backup and restore) against local mock sites only.
+- **`docs/phase-10/`:** the Phase 10 release qualification documents:
+  - repository audit;
+  - independent validation procedure;
+  - dataset readiness;
+  - live evaluation protocol;
+  - hosted CI;
+  - external assessment scope;
+  - operational readiness;
+  - dashboard review.
+- **Decision:** the current decision and its blockers are at the top of
+  `docs/release-readiness.md`.
+
 ## Deployment, operations and security
 
 - **`deploy/`:** a single-instance Docker Compose deployment: Caddy (TLS, HSTS) → dashboard → API
@@ -423,9 +484,10 @@ DNS, so it never contacts external sites. It's for development only.
 - **Excluded or unusable sites:** plain-`http://` sites (6 in WMN) can't be checked. Redirects to a
   host the site doesn't declare (e.g. `github.com` → `www.github.com`) aren't followed and give
   `unknown`.
-- **Heuristic weights:** confidence weights and soft-404 phrases are uncalibrated heuristics
-  (English phrases only). Generic-response detection needs `with_control=True`, which doubles the
-  requests.
+- **Heuristic weights:** confidence weights are uncalibrated heuristics (see
+  `docs/detection-quality.md`). Not-found phrases cover 12 languages, chosen by each site's
+  `languages` metadata (English without it). Generic-response detection needs
+  `with_control=True`, which doubles the requests.
 - **Body cap:** the size cap counts decoded bytes. `Accept-Encoding: identity` is requested, but a
   server that compresses anyway can briefly expand one chunk in memory before the cap trips.
 - **Scheduler state:** fairness is per-process and in-memory, with no persistence or cross-process

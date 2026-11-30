@@ -11,6 +11,7 @@
   ],
   "sites": [
     {
+      "id": "github",
       "name": "GitHub",
       "uri_check": "https://api.github.com/users/{account}",
       "uri_pretty": "https://github.com/{account}",
@@ -25,7 +26,8 @@
       "min_len": 1,
       "max_len": 39,
       "charset": "^[A-Za-z0-9-]+$",
-      "rate": {"per_host_concurrency": 1, "min_gap_ms": 1000}
+      "rate": {"per_host_concurrency": 1, "min_gap_ms": 1000},
+      "languages": ["en"]
     }
   ]
 }

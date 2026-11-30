@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { JobsTable } from "@/components/history/jobs-table";
 import {
@@ -30,6 +31,7 @@ export default async function OverviewPage() {
     load(() => api.jobs({ offset: 0, limit: 8 })),
     load(() => api.sites({ offset: 0, limit: 1 })),
   ]);
+  const readiness = await load(() => api.readiness());
   const value = (r: { ok: true; data: number } | { ok: false }) => (r.ok ? r.data : "—");
 
   return (
@@ -70,15 +72,22 @@ export default async function OverviewPage() {
                 <div className="flex justify-between gap-3"><dt className="text-ink-400">Version</dt><dd><Mono>{sites.data.dataset_version}</Mono></dd></div>
                 <div className="flex justify-between gap-3"><dt className="text-ink-400">Checksum</dt><dd><Mono title={sites.data.dataset_sha256}>{shortHash(sites.data.dataset_sha256)}…</Mono></dd></div>
                 <div className="flex justify-between gap-3"><dt className="text-ink-400">Enabled sites</dt><dd className="font-mono text-ink-100">{sites.data.total}</dd></div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-400">Verified (live evidence)</dt>
+                  <dd className="font-mono text-ink-100">
+                    {readiness.ok ? `${readiness.data.totals.verified ?? 0} of ${readiness.data.totals.total ?? 0}` : "—"}
+                  </dd>
+                </div>
               </dl>
             ) : (
               <ErrorState code={sites.code} message={sites.message} />
             )}
           </Panel>
-          <Panel title="Storage">
+          <Panel title="Readiness and storage">
             <Notice tone="info">
-              The API does not expose storage statistics. Run <Mono>username-intel db status</Mono> on the
-              API host. If storage fills up, new scans are refused with a clear error.
+              Per-site verification status is on the <Link href="/dataset" className="text-accent hover:underline">Dataset</Link> page;
+              storage, backup and job health on <Link href="/settings" className="text-accent hover:underline">Settings</Link> (operator
+              principals only). If storage fills up, new scans are refused with a clear error.
             </Notice>
           </Panel>
         </div>

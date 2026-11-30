@@ -60,7 +60,13 @@ class SignalKind(StrEnum):
     M_STRING_TEXT = "m_string_substring"
     PROFILE_METADATA = "profile_metadata"
     SOFT_404 = "soft_404"
+    SOFT_404_SITE = "soft_404_site_signature"
+    """A site-specific not-found sign from the dataset's soft_404 metadata (Phase 8)."""
     REDIRECT_AWAY = "redirect_away"
+    """Redirected from the profile URL to the site's home page."""
+    REDIRECT_ELSEWHERE = "redirect_elsewhere"
+    """Redirected (or told to redirect) somewhere that doesn't name the user, other than the
+    home page: weak, never proof of absence (it may be a numeric profile URL) (Phase 8)."""
     GENERIC_RESPONSE = "generic_response"
     SUGGESTIVE_BLOCK = "suggestive_block_marker"
 

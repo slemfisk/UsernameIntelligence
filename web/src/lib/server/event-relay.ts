@@ -13,6 +13,7 @@ export const MAX_RELAY_BYTES = 32 * 1024 * 1024;
 export function capStream(
   source: ReadableStream<Uint8Array>,
   maxBytes = MAX_RELAY_BYTES,
+  onEnd: () => void = () => {},
 ): ReadableStream<Uint8Array> {
   let sent = 0;
   const reader = source.getReader();
@@ -21,21 +22,25 @@ export function capStream(
       try {
         const { done, value } = await reader.read();
         if (done) {
+          onEnd();
           controller.close();
           return;
         }
         sent += value.byteLength;
         if (sent > maxBytes) {
           await reader.cancel();
+          onEnd();
           controller.close(); // EventSource reconnects with Last-Event-ID
           return;
         }
         controller.enqueue(value);
       } catch {
-        controller.close(); // upstream went away: end cleanly, the browser reconnects
+        onEnd();
+        controller.close(); // upstream went away or shutdown: end cleanly, the browser reconnects
       }
     },
     async cancel(reason) {
+      onEnd();
       await reader.cancel(reason); // browser disconnected: release the upstream stream
     },
   });

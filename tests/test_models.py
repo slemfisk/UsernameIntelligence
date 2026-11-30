@@ -220,7 +220,7 @@ def test_min_len_not_above_max_len() -> None:
 
 
 def test_charset_must_compile() -> None:
-    assert_rejected(site(charset="[a-z"), "charset is not a valid regex")
+    assert_rejected(site(charset="[a-z"), "charset regex is not allowed")
 
 
 def test_known_must_match_charset() -> None:
@@ -353,3 +353,28 @@ def test_derived_ids_are_unchanged_from_phase_3() -> None:
 
     assert site_id is derived_site_id
     assert derived_site_id("Yahoo! JAPAN Auction") == "yahoo-japan-auction"
+
+
+def test_missing_test_accounts_must_not_overlap_known_accounts() -> None:
+    import json
+
+    from username_intel.models import Site
+
+    def load(missing: list[str]) -> Site:
+        base = {
+            "name": "X",
+            "uri_check": "https://x.test/{account}",
+            "e_code": 200,
+            "e_string": "profile",
+            "m_code": 404,
+            "m_string": "",
+            "known": ["alice", "bob"],
+            "cat": "social",
+        }
+        return Site.model_validate_json(json.dumps(base | {"missing_test": missing}))
+
+    assert load(["zz1", "zz2"]).missing_test == ["zz1", "zz2"]
+    with pytest.raises(ValueError, match="both known and missing_test"):
+        load(["alice"])
+    with pytest.raises(ValueError, match="duplicate items"):
+        load(["zz1", "zz1"])

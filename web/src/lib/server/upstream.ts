@@ -40,6 +40,7 @@ export const paths = {
   status: () => "/api/v1/status",
   sites: () => "/api/v1/sites",
   categories: () => "/api/v1/categories",
+  readiness: () => "/api/v1/datasets/readiness",
   jobs: () => "/api/v1/jobs",
   job: (id: string) => `/api/v1/jobs/${jobId(id)}`,
   cancel: (id: string) => `/api/v1/jobs/${jobId(id)}/cancel`,
@@ -159,7 +160,7 @@ export async function upstreamError(response: Response): Promise<BffError> {
     return new BffError(502, "api_auth_failed", messageFor("api_auth_failed"));
   }
   // 5xx: only the API's documented operational states pass through; anything else is hidden
-  const passThrough = new Set(["storage_unavailable", "storage_full", "unavailable"]);
+  const passThrough = new Set(["storage_unavailable", "storage_full", "unavailable", "readiness_unavailable"]);
   if (response.status >= 500 && !passThrough.has(code)) {
     return new BffError(502, "bad_upstream_response", messageFor("bad_upstream_response"));
   }

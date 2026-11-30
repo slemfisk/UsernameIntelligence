@@ -16,6 +16,7 @@ from username_intel.api.config import ApiSettings
 from username_intel.api.errors import ApiError, rate_limited
 from username_intel.api.limits import RateLimiter
 from username_intel.api.services.job_service import JobService
+from username_intel.evaluation.readiness import DatasetReadiness
 from username_intel.logs import audit_throttled
 from username_intel.scan.registry import SiteRegistry
 
@@ -35,6 +36,8 @@ class AppServices:
     public_limiter: RateLimiter
     """Per client address, for unauthenticated endpoints."""
     started_monotonic: float = field(default_factory=time.monotonic)
+    readiness: DatasetReadiness | None = None
+    """Computed on first request, then cached (the dataset can't change while running)."""
 
 
 async def get_services(request: Request) -> AppServices:

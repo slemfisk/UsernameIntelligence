@@ -1,22 +1,28 @@
 # Quality and security gates. Everything runs against local mock servers: no job contacts the
-# sites in the dataset. Actions are pinned to major-version tags; pin them to full commit SHAs
-# for stronger supply-chain guarantees (dependabot proposes the bumps either way).
+# sites in the dataset. Every action and container image is pinned to an immutable commit SHA or
+# digest (the tag is kept as a comment); dependabot proposes the bumps.
 name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
 
 permissions:
   contents: read
 
+# a newer push to the same branch supersedes the older run
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   python:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           version: "0.12.15"
       - run: uv sync --frozen # fails if uv.lock doesn't match pyproject.toml
@@ -25,15 +31,32 @@ jobs:
       - run: uv run mypy
       # three consecutive runs: flaky tests are failures
       - run: for i in 1 2 3; do uv run pytest -q -p no:cacheprovider || exit 1; done
+      # detection quality: every labeled fixture answered as expected (no network)
+      - run: uv run username-intel quality benchmark --corpus original --output quality-original.json
+      # the holdout must disagree exactly where docs/release-readiness.md says (no silent relabels)
+      - run: uv run username-intel quality benchmark --corpus holdout --output quality-holdout.json
+      # dataset: fails on validation errors or security findings
+      - run: uv run username-intel dataset audit --dataset data/sites.json
+      # readiness is reported, never assumed (no live evidence exists in CI)
+      - run: uv run username-intel dataset readiness --dataset data/sites.json
+      - name: Keep the benchmark reports (synthetic; no usernames of real people)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quality-reports
+          path: quality-*.json
+          if-no-files-found: warn
+          retention-days: 30
 
   web:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -44,11 +67,27 @@ jobs:
       - run: npm test
       - run: npm run check:secrets # production build with sentinel secrets; fails on any hit
 
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # the whole history, not just the last commit
+      - name: gitleaks (history and working tree)
+        run: |
+          image=ghcr.io/gitleaks/gitleaks@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9
+          docker run --rm -v "$PWD:/repo:ro" "$image" git /repo --redact --no-banner
+          docker run --rm -v "$PWD:/repo:ro" "$image" dir /repo --redact --no-banner
+      - name: Every image pinned by digest, every action by commit SHA
+        run: sh deploy/tests/check-pins.sh
+
   audit:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           version: "0.12.15"
       - name: Python vulnerabilities (locked versions)
@@ -61,9 +100,10 @@ jobs:
 
   images:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     needs: [python, web]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Build both images (no secrets are available to the build)
         run: |
           docker build -f deploy/api.Dockerfile -t username-intel-api:ci .
@@ -75,3 +115,15 @@ jobs:
               echo "env file found in $image"; exit 1
             fi
           done
+
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [python, web]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      # real images + Caddy; the test-only API image scans only local mock sites in its container
+      - run: bash deploy/tests/integration.sh

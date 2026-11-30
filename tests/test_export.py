@@ -119,7 +119,10 @@ async def test_exports_contain_no_bodies_cookies_or_tokens(
         assert SECRET_TOKEN not in text
         assert "set-cookie" not in text.lower()
     bob = next(r for r in report.results if r.username == "bob" and r.site_id == "leaky")
-    assert "?[redacted]" in bob.reason
+    # Phase 8: detection drops the query before export (export's own "?[redacted]" sanitizing
+    # still applies to anything else, see test_sanitize)
+    assert "?" not in bob.reason
+    assert "/login" in bob.reason
 
 
 async def test_json_round_trip(

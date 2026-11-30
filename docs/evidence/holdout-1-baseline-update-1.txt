@@ -1,0 +1,62 @@
+# holdout-1 after baseline update 1 (Phase 10: DET-3, DET-5). Labels unchanged (label digest below).
+# command: uv run username-intel quality benchmark --corpus holdout   (exit status 0)
+
+Detection quality (synthetic) - benchmark v1, corpus vholdout-1, dataset 704dd61288cd, 2026-11-30T13:26:31+00:00
+Label digest: b12dbd64d375947c711216ff02f6cc8ed19cc1b77fa06ca4379558af646ae69e
+
+Cases: 118  found 36  not_found 49  unknown 21  blocked 6  error 6
+Against the labels: TP 35  FP 1  TN 48  FN 1  (undecided on labeled cases: 13; never counted as negatives)
+Among decisive answers: precision 97.2%  recall 97.2%  F1 97.2%  accuracy 97.7%
+Coverage: decisive 72.0%  unknown 17.8%  blocked 5.1%  error 5.1%  recall over all existing accounts 87.5%
+Answered as each case expects: 117/118 (99.2%)
+False-positive rate 2.0% [0.4-10.7%]  false-negative rate 2.8% [0.5-14.2%]
+95% intervals: precision [85.8-99.5%]  recall [85.8-99.5%]  unknown rate [11.9-25.7%]
+
+Per site:
+  socialx        2k/2m  FP 0 FN 0 unknown 3 blocked 0  - behaved as labeled on 5 case(s)
+  jsonv2         2k/1m  FP 0 FN 0 unknown 4 blocked 0  - insufficient coverage (2 known, 1 missing; need 2 each): no reliability claim
+  catchall2      1k/1m  FP 0 FN 0 unknown 2 blocked 0  - insufficient coverage (1 known, 1 missing; need 2 each): no reliability claim
+  softlike       2k/3m  FP 0 FN 0 unknown 2 blocked 0  - behaved as labeled on 5 case(s)
+  redir2         2k/2m  FP 0 FN 0 unknown 1 blocked 1  - behaved as labeled on 6 case(s)
+  walls          1k/0m  FP 0 FN 0 unknown 1 blocked 5  - insufficient coverage (1 known, 0 missing; need 2 each): no reliability claim
+  conflict2      1k/1m  FP 0 FN 0 unknown 2 blocked 0  - insufficient coverage (1 known, 1 missing; need 2 each): no reliability claim
+  dynamic        2k/1m  FP 0 FN 0 unknown 0 blocked 0  - insufficient coverage (2 known, 1 missing; need 2 each): no reliability claim
+  transport      0k/0m  FP 0 FN 0 unknown 0 blocked 0  - insufficient coverage (0 known, 0 missing; need 2 each): no reliability claim
+  weakdef        1k/1m  FP 1 FN 0 unknown 0 blocked 0  - insufficient coverage (1 known, 1 missing; need 2 each): no reliability claim
+  private404     2k/0m  FP 0 FN 1 unknown 0 blocked 0  - insufficient coverage (2 known, 0 missing; need 2 each): no reliability claim
+  lang-en        2k/3m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 5 case(s)
+  lang-de        2k/4m  FP 0 FN 0 unknown 1 blocked 0  - behaved as labeled on 6 case(s)
+  lang-fr        2k/4m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 6 case(s)
+  lang-es        2k/4m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 6 case(s)
+  lang-pt        2k/4m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 6 case(s)
+  lang-it        2k/3m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 5 case(s)
+  lang-nl        2k/3m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 5 case(s)
+  lang-nb        2k/3m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 5 case(s)
+  lang-sv        2k/3m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 5 case(s)
+  lang-da        2k/3m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 5 case(s)
+  lang-pl        2k/3m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 5 case(s)
+  lang-ru        2k/3m  FP 0 FN 0 unknown 0 blocked 0  - behaved as labeled on 5 case(s)
+  nolang         0k/4m  FP 0 FN 0 unknown 3 blocked 0  - insufficient coverage (0 known, 4 missing; need 2 each): no reliability claim
+  lang-fi        0k/2m  FP 0 FN 0 unknown 2 blocked 0  - insufficient coverage (0 known, 2 missing; need 2 each): no reliability claim
+
+Cases not answered as expected: 1
+  h-dynamic-sidebar-conflict: expected unknown, got found (status_and_existence_signature)
+
+Confidence: Heuristic strength of evidence in [0, 1] (noisy-OR of fixed signal weights). It ranks how strongly a response supports its verdict; it is not a calibrated probability of being correct, and it says nothing about who owns an account.
+Calibration over 85 decisive answers: Brier 0.2264, ECE 0.3948
+  Not statistically justified: these are hand-written synthetic cases, not a sample of real responses. The table checks that higher scores go with correct answers on known situations; it does not estimate real-world probabilities. Confidence stays a heuristic evidence strength.
+
+Dataset audit: error 0, security 0, warning 25, info 26
+
+Insufficiently tested: catchall2, conflict2, dynamic, jsonv2, lang-fi, nolang, private404, transport, walls, weakdef
+
+Limitations:
+  - The synthetic corpus is hand-written: it checks the detection rules against known situations. It is not a sample of real sites and says nothing about how often each situation occurs, so its metrics are not real-world accuracy.
+  - Precision, recall, F1 and accuracy count decisive answers only (found / not_found); unknown, blocked and error are never counted as negatives. Read them with the decisive and unknown rates.
+  - Confidence is a heuristic evidence strength, not a calibrated probability (see the calibration statement).
+  - A site is only as reliable as its definition: a signature that also appears on not-found pages, or private profiles that look missing, cause errors no detector rule can fix (the corpus records such cases on purpose).
+  - Sites with fewer than 2 known and 2 missing cases are listed as insufficiently tested; no reliability is claimed for them.
+
+Known holdout disagreements (findings, see docs/release-readiness.md):
+  h-dynamic-sidebar-conflict: detector says found
+exit=0

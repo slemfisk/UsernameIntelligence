@@ -1,8 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { GET as events } from "@/app/api/jobs/[id]/events/route";
+import { GET as ready } from "@/app/api/ready/route";
+import { beginDrain, openStreams, resetShutdownState } from "@/lib/server/shutdown";
 
 import { API_TOKEN, configure, ctx, req } from "../support/bff";
 import { JOB_ID, payload } from "../support/fixtures";
@@ -153,5 +155,43 @@ describe("SSE relay", () => {
     const res = await events(await req(`/api/jobs/${JOB_ID}/events`), ctx(JOB_ID));
     const text = await readAll(res.body!);
     expect(text).toContain("job_started");
+  });
+});
+
+describe("graceful shutdown", () => {
+  afterEach(() => resetShutdownState());
+
+  it("ends open relay streams cleanly on drain, refuses new ones, and reports not ready", async () => {
+    upstream.on(PATH, async (_r, res) => {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(event(1, "job_started", payload()));
+      await sleep(10_000); // a running scan: the upstream stream stays open
+      res.end();
+    });
+    const res = await events(await req(`/api/jobs/${JOB_ID}/events`), ctx(JOB_ID));
+    const body = readAll(res.body as ReadableStream<Uint8Array>);
+    await sleep(200);
+    expect(openStreams()).toBe(1);
+    const started = Date.now();
+    beginDrain("SIGTERM");
+    const text = await body; // the stream ENDS (EventSource reconnects), it isn't left hanging
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(text).toContain("job_started");
+    expect(openStreams()).toBe(0);
+
+    const refused = await events(await req(`/api/jobs/${JOB_ID}/events`), ctx(JOB_ID));
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toMatchObject({ error: { code: "dashboard_draining" } });
+    expect((await ready()).status).toBe(503);
+  });
+
+  it("releases tracking when a stream finishes normally", async () => {
+    upstream.on(PATH, (_r, res) => {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end(event(1, "job_completed", payload({ state: "completed" })));
+    });
+    const res = await events(await req(`/api/jobs/${JOB_ID}/events`), ctx(JOB_ID));
+    await readAll(res.body as ReadableStream<Uint8Array>);
+    expect(openStreams()).toBe(0);
   });
 });

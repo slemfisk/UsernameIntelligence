@@ -150,6 +150,7 @@ async def make_api(
             registry = SiteRegistry.from_path(path, policy=policy)
             settings = ApiSettings.from_keys(
                 TOKENS,
+                dataset_path=path,
                 limits=Limits(**({"progress_event_interval": 0} | limits)),
                 database_path=tmp_path / f"api-{count}.db",
                 storage=storage,

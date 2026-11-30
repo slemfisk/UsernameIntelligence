@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   CATEGORIES,
   CategoriesOut,
+  DatasetReadiness,
   type CategoryT,
   Health,
   OperatorStatus,
@@ -77,6 +78,7 @@ export const api = {
   /** Operator diagnostics; 403 unless the dashboard's API key is an operator principal. */
   status: () => upstreamJson(OperatorStatus, paths.status()),
   categories: () => upstreamJson(CategoriesOut, paths.categories()),
+  readiness: () => upstreamJson(DatasetReadiness, paths.readiness()),
   sites: (q: z.infer<typeof SitesQuery>) => upstreamJson(SitesPage, paths.sites(), { query: q }),
   jobs: (q: z.infer<typeof JobsQuery>) => upstreamJson(JobsPage, paths.jobs(), { query: q }),
   countJobs: async (state?: readonly JobStateT[]): Promise<number> =>

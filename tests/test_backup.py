@@ -282,3 +282,69 @@ def test_cli_backup_check_restore(
     junk.write_bytes(b"SQLite format 3\x00" + b"\x13" * 4096)
     code, _, err = run("db", "check", "--database", str(junk))
     assert code == 1
+
+
+# --- deploy/backup.sh (Phase 10): retention, plaintext cleanup, checksum; no Docker needed ---
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX shell")
+def test_backup_script_encrypts_cleans_up_and_keeps_the_newest(tmp_path: Path) -> None:
+    import subprocess
+
+    log = tmp_path / "compose.log"
+    fake_compose = tmp_path / "compose.sh"  # stands in for `docker compose`
+    fake_compose.write_text(
+        f'echo "$*" >> "{log.as_posix()}"\n'
+        'case "$*" in *" cat "*) printf "SQLite format 3 plaintext" ;; esac\n',
+        encoding="utf-8",
+    )
+    fake_age = tmp_path / "age.sh"  # stands in for `age -r RECIPIENT`: marks the stream
+    fake_age.write_text('printf "age-encryption.org/v1\n"; cat\n', encoding="utf-8")
+    dest = tmp_path / "offhost"
+    dest.mkdir()
+    for stamp in ("20260101T000000Z", "20260102T000000Z", "20260103T000000Z"):
+        (dest / f"username-intel-{stamp}.db.age").write_text("old")
+        (dest / f"username-intel-{stamp}.db.age.sha256").write_text("old")
+    (dest / "unrelated.txt").write_text("kept")
+    env = os.environ | {
+        "AGE_RECIPIENT": "age1test",
+        "AGE": f"sh {fake_age.as_posix()}",
+        "COMPOSE": f"sh {fake_compose.as_posix()}",
+        "BACKUP_KEEP": "2",
+    }
+    out = subprocess.run(
+        ["sh", "deploy/backup.sh", dest.as_posix()],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "encrypted backup:" in out.stdout
+    backups = sorted(p.name for p in dest.glob("*.db.age"))
+    assert len(backups) == 2  # BACKUP_KEEP=2: the newest (this run) and one older
+    assert "username-intel-20260103T000000Z.db.age" in backups
+    newest = dest / backups[-1]
+    assert newest.read_bytes().startswith(b"age-encryption.org/v1")
+    assert (dest / f"{backups[-1]}.sha256").exists() or shutil.which("sha256sum") is None
+    assert (dest / "unrelated.txt").exists()
+    calls = log.read_text(encoding="utf-8")
+    assert "db backup /data/backups/" in calls
+    assert "db check --database /data/backups/" in calls
+    assert "rm -f /data/backups/" in calls  # the in-volume plaintext copy is removed
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX shell")
+def test_backup_script_fails_loudly(tmp_path: Path) -> None:
+    import subprocess
+
+    failing = tmp_path / "compose.sh"
+    failing.write_text("exit 3\n", encoding="utf-8")
+    env = os.environ | {"AGE_RECIPIENT": "age1test", "COMPOSE": f"sh {failing.as_posix()}"}
+    result = subprocess.run(
+        ["sh", "deploy/backup.sh", (tmp_path / "out").as_posix()],
+        env=env,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0  # a timer/cron alert can rely on the exit status
+    assert not list((tmp_path / "out").glob("*.age"))
