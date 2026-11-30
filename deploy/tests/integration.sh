@@ -118,7 +118,13 @@ last=$(grep '^id: ' "$work/sse1.txt" | tail -1 | cut -d' ' -f2 | tr -dc '0-9')
 curl -skN -m 90 -b "$jar" -H "Last-Event-ID: $last" "$B/api/jobs/$job/events" > "$work/sse2.txt" || true
 first=$(grep '^id: ' "$work/sse2.txt" | head -1 | cut -d' ' -f2 | tr -dc '0-9')
 [ -n "$first" ] && [ "$first" -gt "$last" ] || fail "reconnect did not resume after event $last"
-grep -q '^event: job_completed' "$work/sse2.txt" || fail "the resumed stream did not reach completion"
+if ! grep -q '^event: job_completed' "$work/sse2.txt"; then
+  # event names and the final state only: frames carry usernames and site results
+  echo "  resumed stream events: $(grep '^event: ' "$work/sse2.txt" | cut -d' ' -f2 | uniq -c | tr -s ' \n' ' ')" >&2
+  echo "  last frame: $(grep -E '^(id|event): ' "$work/sse2.txt" | tail -2 | tr '\n' ' ')" >&2
+  echo "  job state now: $(job_state "$job" 2>&1)" >&2
+  fail "the resumed stream did not reach completion"
+fi
 ok "reconnect resumed after event $last and reached completion"
 
 echo "== API shutdown mid-scan"
