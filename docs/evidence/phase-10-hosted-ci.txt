@@ -1,0 +1,57 @@
+Hosted CI evidence: GitHub Actions run 46453201836
+Extracted from `gh run view 46453201836 --log` on 2026-11-30 (ANSI colour codes removed).
+
+commit:     d75f9e159be83409616a662edbd027215cf431a9
+branch:     release/phase-10
+trigger:    push
+created:    2026-11-30T15:41:22Z
+updated:    2026-11-30T15:44:38Z
+conclusion: success
+url:        https://github.com/slemfisk/UsernameIntelligence/actions/runs/46453201836
+
+jobs:
+  audit: success (2026-11-30T15:41:25Z .. 2026-11-30T15:41:45Z)
+  python: success (2026-11-30T15:41:25Z .. 2026-11-30T15:43:07Z)
+  secrets: success (2026-11-30T15:41:25Z .. 2026-11-30T15:41:41Z)
+  web: success (2026-11-30T15:41:24Z .. 2026-11-30T15:42:02Z)
+  integration: success (2026-11-30T15:43:10Z .. 2026-11-30T15:44:37Z)
+  images: success (2026-11-30T15:43:10Z .. 2026-11-30T15:43:53Z)
+
+key log lines (job | line):
+audit  | Image: ubuntu-24.04
+audit  | No known vulnerabilities found
+audit  | found 0 vulnerabilities
+python  | Image: ubuntu-24.04
+python  | All checks passed!
+python  | 845 passed in 27.30s
+python  | 845 passed in 24.49s
+python  | 845 passed in 24.42s
+python  | Label digest: 147cb6d0cc3bc518ef17a550a54b3ed2fc52bef96c69971829c4ecde9bf0a4cd
+python  | Answered as each case expects: 59/59 (100.0%)
+python  | Label digest: b12dbd64d375947c711216ff02f6cc8ed19cc1b77fa06ca4379558af646ae69e
+python  | Answered as each case expects: 117/118 (99.2%)
+python  | Dataset readiness (1e9a7e213a58): rejected 0, excluded 0, needs_work 0, unverified 1, verified 0 of 1 site(s), 1 enabled
+secrets  | Image: ubuntu-24.04
+secrets  | 3:41PM INF 13 commits scanned.
+secrets  | 3:41PM INF no leaks found
+secrets  | 3:41PM INF no leaks found
+secrets  | all images and actions are pinned
+web  | Image: ubuntu-24.04
+web  | found 0 vulnerabilities
+web  |  Test Files  6 passed (6)
+web  |       Tests  204 passed (204)
+web  | ok: no secrets in 2019 build file(s)
+integration  | Image: ubuntu-24.04
+integration  |   ok   api, web and proxy healthy (startup order via health checks)
+integration  |   ok   only Caddy publishes ports
+integration  |   ok   HSTS and nonce-based CSP
+integration  |   ok   login through Caddy
+integration  |   ok   SSE progress arrives through Caddy and the BFF relay
+integration  |   ok   dashboard drained in 6s and ended the open stream cleanly
+integration  |   ok   the scan kept running in the API
+integration  |   ok   reconnect resumed after event 2 and reached completion
+integration  |   ok   API stopped cleanly (exit 0) and recorded the running scan as cancelled
+integration  |   ok   backup is encrypted, integrity-checked, and no plaintext copy remains
+integration  |   ok   restore rehearsal into a separate path: integrity ok, 2 jobs
+integration  | integration test: 11 checks passed
+images  | Image: ubuntu-24.04

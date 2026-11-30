@@ -14,7 +14,7 @@
 | Secret scan: history | gitleaks (pinned digest), `git` mode: 1 commit, **no leaks** |
 | Secret scan: working tree | gitleaks `dir` mode over the 216 files git would commit (tracked plus untracked, not ignored): **no leaks** |
 | Secret scan: whole folder, ignored output included | 15 hits, all in git-ignored output: 13 are the preview and server-action keys Next.js generates on every build (`web/.next`), 2 are in a `cryptography` type stub (`.venv`). Never committed; `.dockerignore` keeps `.next` out of image builds. |
-| Release commit | on branch `release/phase-10`. The SHA is recorded in `docs/release-readiness.md` and `hosted-ci-validation.md`. History was not rewritten. |
+| Release commit | `d75f9e159be83409616a662edbd027215cf431a9` on branch `release/phase-10` (supersedes `5cf4403` with two fixes found by hosted CI). History was not rewritten. |
 
 ## 2. Encrypted backups
 
@@ -70,7 +70,12 @@ the test-only API image scans only local mock sites):
 | backup during normal operation: encrypted, integrity-checked, no plaintext left | ok |
 | restore rehearsal into a separate path: integrity ok, 2 jobs | ok |
 
-Run 2 (13:50 UTC, on the release candidate tree): 11/11 again. The dashboard drained in 8 s and the reconnect resumed after event 6 (`docs/evidence/phase-10-final-matrix.txt`). The 15 s stop grace period still leaves margin.
+**Hosted:** run 46453201836 on `d75f9e1`, 11/11 on `ubuntu-24.04`. Its first hosted attempts found
+that `compose up -d web` can also recreate the API, which cancels running scans. The script
+and the operator's rotation steps now use `--no-deps`, and the test asserts that the API
+container is untouched (`hosted-ci-validation.md` §5).
+
+Run 2 (13:50 UTC, on the first candidate tree): 11/11 again. The dashboard drained in 8 s and the reconnect resumed after event 6 (`docs/evidence/phase-10-final-matrix.txt`). The 15 s stop grace period still leaves margin.
 
 **Covered by automated tests rather than this script:**
 - **Interrupted job handling:** jobs unfinished at startup become `interrupted` (`tests/test_api_persistence.py`).
@@ -88,4 +93,4 @@ Run 2 (13:50 UTC, on the release candidate tree): 11/11 again. The dashboard dra
 | Encrypted backup tooling, verification, rehearsal | done |
 | Off-host backups active | **PENDING** (operator: destination, credential, schedule) |
 | Docker review | done; network egress filter **recommended**, not configured (DEP-5) |
-| Shutdown and recovery | verified locally; hosted run pending with hosted CI |
+| Shutdown and recovery | verified locally and on GitHub Actions (run 46453201836, 11/11) |

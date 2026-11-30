@@ -71,14 +71,41 @@ be refused the same way until the account owner resolves the billing lock (§5).
 equivalent of every job passed (`docs/release-readiness.md` §15), but a local run does not
 satisfy this gate.
 
-## 5. Remaining actions for the repository owner
+## 5. After the billing lock was cleared (2026-11-30)
 
-1. **Billing:** if §4 shows jobs not started, resolve the billing lock on the GitHub account
-   (Settings → Billing). Public repositories normally get Actions minutes, so the lock is an
-   account state, not a cost of this workflow.
-2. **Re-run:** `gh run rerun <run id>`, or push again.
-3. **Protect `main`:** require the `python`, `web`, `secrets`, `audit`, `images` and
+The account owner cleared the lock. All results below are from the GitHub API.
+
+| Run | Commit | Result | What it showed |
+|---|---|---|---|
+| 46432968788, attempt 2 | `5cf4403` | `python`, `web`, `secrets`, `audit` passed; **`images`, `integration` failed** | `"/app/public": not found`. `deploy/web.Dockerfile` copied `web/public`, which existed only as an empty local folder; git does not track empty folders, so a clean checkout lacks it. Local builds used the working tree, so they could not show this. |
+| 46451314275 | `4392100` (fix: drop that COPY; `tests/test_dockerfiles.py` requires every copied path to be tracked or generated) | `images` passed; **`integration` failed** | "the resumed stream did not reach completion" |
+| 46452097112 | `8fa1949` (the failing check now prints event names and the job state) | **`integration` failed** | resumed stream: 16 `progress`, then `job_cancelled` (id 19); job state `cancelled`. No cancel was requested, and the API log held only a fresh startup line: on the runner, `compose up -d web` had also recreated the `api` dependency, and a stopping API records running scans as `cancelled`. |
+| **46453201836** | **`d75f9e1`** (fix: `up -d --no-deps web`, plus an assertion that the API container's id and start time are unchanged; `docs/operations.md` rotation steps corrected) | **success: all 6 jobs** | see §6 |
+
+## 6. Passing run
+
+| Field | Value |
+|---|---|
+| Workflow run ID | **46453201836** (`https://github.com/slemfisk/UsernameIntelligence/actions/runs/46453201836`) |
+| Commit | `d75f9e159be83409616a662edbd027215cf431a9` (the release candidate) |
+| Branch / trigger | `release/phase-10` / `push` |
+| Time | 2026-11-30T15:41:22Z to 15:44:38Z |
+| Runner image | `ubuntu-24.04` |
+| `python` | success: ruff, format, mypy; pytest ×3: 845 passed each; original benchmark 59/59 (digest `147cb6d0…a4cd`); holdout 117/118 (digest `b12dbd64…e69e`); dataset readiness 1 unverified, 0 verified |
+| `web` | success: typecheck, lint, 204 tests, build, no secrets in 2,019 build files, npm audit 0 |
+| `secrets` | success: gitleaks found no leaks (13 commits; working tree); all images and actions pinned |
+| `audit` | success: pip-audit no known vulnerabilities; npm audit 0 |
+| `images` | success: both images built; no env files inside |
+| `integration` | success: 11/11 (dashboard drained in 6 s; resumed after event 2 and completed; API exit 0, scan `cancelled`; encrypted backup; restore rehearsal, 2 jobs) |
+| Artifacts | `quality-reports` (20,514 bytes) |
+| **Final status** | **success. The hosted-CI gate is met for `d75f9e1`.** |
+
+Evidence extract: `docs/evidence/phase-10-hosted-ci.txt`.
+
+## 7. Remaining actions for the repository owner
+
+1. **Protect `main`:** require the `python`, `web`, `secrets`, `audit`, `images` and
    `integration` checks and forbid force-pushes.
-4. **Actions settings:** enable "require actions to be pinned to a full-length commit SHA".
-5. **Dependabot:** close or rebase PRs #1–#7 (major-version bumps made against the old
+2. **Actions settings:** enable "require actions to be pinned to a full-length commit SHA".
+3. **Dependabot:** close or rebase PRs #1–#7 (major-version bumps made against the old
    workflow) once the release branch is merged.

@@ -75,7 +75,8 @@ Every listed component had tests at audit start.
 
 ## 5. Missing evidence (at audit start)
 
-- **Hosted CI:** no job has ever executed on the hosting platform (billing lock).
+- **Hosted CI:** no job has ever executed on the hosting platform (billing lock). *Later:* the
+  lock was cleared, and run 46453201836 passed on the release candidate (`hosted-ci-validation.md`).
 - **Live evaluation:** none authorized; no test accounts.
 - **External security assessment:** none.
 - **Independent detection validation:** both corpora were written by the developer.
@@ -107,5 +108,5 @@ Defects and gaps found by the audit. Each is fixed in Phase 10, with tests, unle
 
 - Enable branch protection on `main` (require the `ci` checks, no force-push) and turn on
   "require actions to be pinned to a full-length commit SHA" (repository owner).
-- Resolve the GitHub billing lock (account owner).
+- Resolve the GitHub billing lock (account owner). *Done 2026-11-30.*
 - Close or rebase the seven major-version Dependabot PRs after the release branch lands.

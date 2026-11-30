@@ -1,8 +1,9 @@
 # Release readiness report
 
 - **Report version:** RR-2 (Phase 10), superseding RR-1 (Phase 9). **Date:** 2026-11-30.
-- **Release candidate:** branch `release/phase-10`, commit `5cf4403ed161a968b4ddcf272b4f92fbcf16ab52`.
-  This report's own updates after that commit are documentation only.
+- **Release candidate:** branch `release/phase-10`, commit `d75f9e159be83409616a662edbd027215cf431a9`.
+  It supersedes the first candidate `5cf4403` with two deployment fixes found by hosted CI
+  (§11). This report's own updates after that commit are documentation only.
 - **Readers:** the operator, the release reviewer, and whoever is authorized to accept risk.
 
 This is the authoritative release-readiness document. It gives no overall percentage or score:
@@ -25,12 +26,15 @@ risks (§20).
 - Line endings are forced to LF for scripts: a Windows checkout used to break `backup.sh` on
   Linux.
 - The full local test matrix passes on Windows and Linux (§15).
+- **Hosted CI passed** on the release candidate: run 46453201836, all six jobs green (§11). Its
+  first real runs found two deployment defects that local runs could not show; both are
+  fixed with regression checks.
 
-**What blocks a release (none can be resolved by more local work):**
+**Release gates (the open ones cannot be resolved by more local work):**
 
 | Gate | Status |
 |---|---|
-| Hosted CI on the real repository | **not passed**: run 46432968788 executed no job (account billing lock) |
+| Hosted CI on the real repository | **passed**: run 46453201836 on `d75f9e1`, every job green |
 | Authorized live evaluation | **not performed**: no authorization, no test accounts |
 | Dataset with real verification evidence | **1 site, 0 verified** |
 | Independent security assessment | **not performed** |
@@ -40,10 +44,10 @@ risks (§20).
 
 | Kind | Meaning in this report |
 |---|---|
-| Automated testing | test suites, benchmarks, scanners and the container integration test, run locally on 2026-11-30 (Windows 11 and Linux in Docker) |
+| Automated testing | test suites, benchmarks, scanners and the container integration test, run locally on 2026-11-30 (Windows 11 and Linux in Docker) and on GitHub Actions (§11) |
 | Internal review | analysis by the developer: the threat model, `docs/phase-10/*`, this report |
 | Independent external assessment | **none**: no penetration test, external code review, external detection validation or audit |
-| Hosted CI | see §11; a local run never counts |
+| Hosted CI | GitHub Actions run 46453201836 (§11); a local run never counts |
 
 ## 2. Current architecture
 
@@ -60,7 +64,7 @@ Diagram, trust boundaries and endpoint inventory: `docs/security-review.md`. Dep
 
 | ID | Phase 9 | Now | Disposition |
 |---|---|---|---|
-| ENG-1 | High: CI never run on a hosting platform | **High** | evidence corrected: runs were triggered, but no job ever started (account billing lock); see §11 |
+| ENG-1 | High: CI never run on a hosting platform | **resolved** | the billing lock was cleared; run 46453201836 passed every job on the release candidate (§11) |
 | ENG-2 | Low: uncommitted work | **resolved** | release commit on `release/phase-10` |
 | ENG-3 | Info: local gates pass | Info | re-run, §15 |
 | DET-1 | High: no live evaluation | **High** | unchanged: needs authorization and accounts |
@@ -92,6 +96,7 @@ Diagram, trust boundaries and endpoint inventory: `docs/security-review.md`. Dep
 | Dashboard | Dataset page; verified count on Overview; heuristic confidence labels; clearer absence wording; `readiness_unavailable` passes through the BFF | `web/src/app/(dashboard)/dataset/page.tsx`, `results-explorer.tsx`, `live-job.tsx`, `upstream.ts` |
 | CI and supply chain | release-branch trigger, concurrency, job timeouts, pin check, readiness step, benchmark artifacts; Dependabot for compose and test Dockerfiles | `.github/workflows/ci.yml`, `.github/dependabot.yml`, `deploy/tests/check-pins.sh` |
 | Operations | `BACKUP_KEEP` retention; failure alerting and a systemd example; egress firewall example; `.gitattributes` (LF) | `deploy/backup.sh`, `docs/operations.md`, `.gitattributes` |
+| Deployment (found by hosted CI) | the web image no longer copies the untracked, empty `web/public` (a clean checkout lacks it); dashboard-only restarts use `--no-deps`, because some Compose versions also recreate the API, which cancels running scans | `deploy/web.Dockerfile`, `tests/test_dockerfiles.py`, `deploy/tests/integration.sh`, `docs/operations.md` |
 | Documentation | the eight `docs/phase-10/*` documents; updated security review, threat model, detection quality, operations, README | `docs/` |
 
 ## 5. Detection validation
@@ -175,17 +180,34 @@ conditions and report fields are in `docs/phase-10/live-evaluation-protocol.md`.
 
 ## 11. Hosted CI status
 
-- **Phase 10 run:** **run 46432968788**, commit `5cf4403`, branch `release/phase-10`, trigger
-  `push`, 2026-11-30T13:53Z.
-  - **Result:** failure with **0 steps executed**. GitHub's annotation on every job: *"The job was
-    not started because your account is locked due to a billing issue."*
-  - `images` and `integration` were skipped; there are no artifacts.
-- **Earlier runs:** the same happened to all seven runs on 2026-11-29.
+**Gate met.** Run **46453201836** on the release candidate:
 
-Details: `docs/phase-10/hosted-ci-validation.md`.
+| Field | Value |
+|---|---|
+| Commit / branch / trigger | `d75f9e159be83409616a662edbd027215cf431a9` / `release/phase-10` / `push` |
+| Time | 2026-11-30T15:41:22Z to 15:44:38Z, runner image `ubuntu-24.04` |
+| `python` | lint, format, mypy; pytest ×3: **845 passed** each time; benchmarks 59/59 and 117/118 with the pinned label digests; dataset audit and readiness |
+| `web` | typecheck, lint, **204 tests passed**, production build, no secrets in 2,019 build files, npm audit 0 |
+| `secrets` | gitleaks: no leaks (13 commits, working tree); all images and actions pinned |
+| `audit` | pip-audit: no known vulnerabilities; npm audit: 0 |
+| `images` | both production images built, no env files inside |
+| `integration` | **11/11** checks on the runner, including the dashboard drain (6 s), `Last-Event-ID` resume, API shutdown and the encrypted backup and restore rehearsal |
+| Artifact | `quality-reports` (benchmark reports) |
 
-**Until a run on the release candidate commit completes with every job green, this gate is
-open.**
+**How it got there** (all recorded in `docs/phase-10/hosted-ci-validation.md`):
+1. **Billing lock:** runs 46432968788 and 46433088337, and seven earlier runs, executed no job.
+   The account owner cleared the lock.
+2. **Re-run of `5cf4403`** (run 46432968788, attempt 2): `images` and `integration` failed. The
+   web image copied `web/public`, which existed only as an empty, untracked local folder. Fixed
+   in `4392100` with `tests/test_dockerfiles.py`.
+3. **Run 46451314275** (`4392100`): `integration` failed because the resumed stream ended in
+   `job_cancelled`. Run 46452097112 (`8fa1949`, diagnostics only) showed that nothing had
+   requested a cancel and the API had been recreated. On the runner, `compose up -d web` also
+   recreated the `api` dependency, and a stopping API records running scans as cancelled. Fixed
+   in `d75f9e1`: `--no-deps`, plus an assertion that a dashboard restart leaves the API
+   container untouched. The same command was in the operator's secret-rotation steps, so
+   `docs/operations.md` was corrected too.
+4. **Run 46453201836** (`d75f9e1`): every job green.
 
 ## 12. Supply-chain verification
 
@@ -223,9 +245,16 @@ Details: `docs/phase-10/operational-readiness.md`.
 
 ## 15. Test matrix
 
-Run on 2026-11-30 against the release-candidate tree, committed as `5cf4403`. Between this run
-and the commit, only documentation changed: this report, two Phase 10 documents, and the removal
-of a local temp-file path from an evidence file.
+The local matrix below ran on 2026-11-30 against the first candidate tree, committed as `5cf4403`.
+The final candidate `d75f9e1` differs from it in `deploy/web.Dockerfile`,
+`deploy/tests/integration.sh`, `docs/operations.md` and one new test file
+(`tests/test_dockerfiles.py`). After those changes, the following ran locally:
+- the Python suite (844 passed, 1 skipped, Windows);
+- lint and strict mypy;
+- the web image build from a tree without `web/public`;
+- the full-stack integration test, twice (11/11).
+
+The hosted run then executed the whole CI matrix on `d75f9e1` (§11).
 
 - **Windows:** Windows 11 (10.0.26300), Python 3.12.10, Node 24.19.0.
 - **Linux:** Debian `python:3.12-slim` (glibc 2.41) in Docker 29.9.3 on WSL2 kernel 6.18.
@@ -252,7 +281,7 @@ of a local temp-file path from an evidence file.
 | Shutdown and reconnect | (integration) | dashboard drained in 8 s, stream ended cleanly, scan continued, `Last-Event-ID` resumed after event 6; API exit 0, scan recorded `cancelled` |
 | Backup integrity / restore rehearsal | (integration) + `tests/test_backup.py` | encrypted, checked, no plaintext left; rehearsal integrity ok, 2 jobs |
 | Dashboard walkthrough | production build in a browser against the dev stack | pass; 2 defects found and fixed (`docs/phase-10/dashboard-release-review.md`) |
-| Hosted CI | GitHub Actions | see §11 |
+| Hosted CI | GitHub Actions, `ubuntu-24.04` | run 46453201836: all 6 jobs green; Python 845 passed ×3, frontend 204, integration 11/11 (§11) |
 | Authorized live evaluation | — | **pending**: not authorized |
 | External security review | — | **pending**: not performed |
 
@@ -281,7 +310,6 @@ The full log is kept with the release evidence (`docs/evidence/phase-10-final-ma
 
 | ID | Severity | Finding | Evidence | Remediation |
 |---|---|---|---|---|
-| ENG-1 | High | Hosted CI has not passed on the release candidate: run 46432968788 started no job (billing lock) | §11 | resolve the billing lock if it persists; re-run; all jobs green |
 | ENG-4 | Medium | `main` has no branch protection; SHA pinning not enforced by the repository | GitHub API, `repository-audit.md` | require the CI checks, forbid force-push, enable SHA-pinning enforcement |
 | DET-1 | High | No authorized live evaluation | §9 | authorization, test accounts, `quality live` |
 | DET-2 | Medium | No independent detection validation; holdout partly seen | §7 | independent reviewer and a new corpus |
@@ -298,25 +326,24 @@ The full log is kept with the release evidence (`docs/evidence/phase-10-final-ma
 | OPS-2 | Low | No alerting wired up | operations § monitoring | connect status, readiness and backup age to monitoring |
 | BAK-1 | Medium | Off-host backups not configured or scheduled | §13 | destination, credential, systemd timer, alert on failure |
 
-No Critical finding was identified, which does not mean none exist. Informational items (ENG-3,
+ENG-1 is resolved (hosted run 46453201836, §11). No Critical finding was identified, which does
+not mean none exist. Informational items (ENG-3,
 DET-6, DET-7, DATA-3, APP-5, DEP-3, DEP-4, OPS-3, BAK-2, BAK-3) are as in §3.
 
 ## 18. Release blockers
 
 **For any GO** (per the decision rules; none can be closed by the developer alone):
-1. **ENG-1:** hosted CI green on the release candidate. Needs the account owner if the billing
-   lock persists.
-2. **DET-1:** an authorized live evaluation. Needs written authorization and test accounts.
-3. **DATA-1:** a dataset with real verification evidence. Needs the curator plus DET-1.
-4. **APP-1:** an independent security assessment, with Critical/High findings resolved or
+1. **DET-1:** an authorized live evaluation. Needs written authorization and test accounts.
+2. **DATA-1:** a dataset with real verification evidence. Needs the curator plus DET-1.
+3. **APP-1:** an independent security assessment, with Critical/High findings resolved or
    formally accepted. Needs an assessor.
-5. **BAK-1:** off-host backups active and a restore rehearsed from the off-host copy. Needs a
+4. **BAK-1:** off-host backups active and a restore rehearsed from the off-host copy. Needs a
    destination and credentials.
-6. **ENG-4:** protect `main` so that a release is reproducible from a reviewed, CI-checked
+5. **ENG-4:** protect `main` so that a release is reproducible from a reviewed, CI-checked
    branch. Needs the repository owner.
 
 **Also needed for a CONDITIONAL GO** (restricted internal deployment):
-- ENG-1;
+- ENG-1: **met** (run 46453201836);
 - written risk acceptance by an authorized owner, naming the restricted scope;
 - unverified sites excluded or explicitly accepted;
 - the limitations in §16 disclosed to users.
@@ -342,18 +369,18 @@ migration.
 
 ## 20. Final decision: NO-GO
 
-**Why not GO:** every GO condition except "DET-3 resolved and regression-tested" and "full
-local test matrix passing" is unmet:
-- hosted CI has not passed;
+**Why not GO:** only these GO conditions are met: "DET-3 resolved and regression-tested",
+"full local test matrix passing" and "hosted CI green on the release candidate". Unmet:
 - there is no live evaluation, no real verification evidence for the dataset, and no
   independent security assessment;
 - off-host backups are not active.
 
 **Why not CONDITIONAL GO:** a conditional GO needs an authorized owner who accepts the remaining
-risks for an explicitly restricted internal deployment, and a hosted CI run. Neither exists.
+risks for an explicitly restricted internal deployment, and a hosted CI run. The hosted run
+now exists; the risk acceptance does not.
 The developer cannot accept risk on the owner's behalf.
 
-**Why NO-GO is mandatory:** the decision rules require it while hosted CI is unverified, while
+**Why NO-GO is mandatory:** the decision rules require it while
 live evaluation is required but not authorized, and while the platform's security posture
 cannot be substantiated by an independent assessment.
 
