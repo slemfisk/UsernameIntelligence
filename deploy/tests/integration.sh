@@ -113,7 +113,12 @@ ok "dashboard drained in ${took}s and ended the open stream cleanly"
 [ "$(job_state "$job")" = running ] || fail "the scan did not keep running while the dashboard was down"
 ok "the scan kept running in the API"
 last=$(grep '^id: ' "$work/sse1.txt" | tail -1 | cut -d' ' -f2 | tr -dc '0-9')
-"${C[@]}" up -d --wait web >/dev/null 2>&1 || fail "dashboard did not come back"
+api_run() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$("${C[@]}" ps -q api)"; }
+api_before=$(api_run)
+# --no-deps: some Compose versions recreate the `api` dependency on `up web`, and a stopping
+# API records running scans as cancelled (hosted CI run 46452097112)
+"${C[@]}" up -d --wait --no-deps web >/dev/null 2>&1 || fail "dashboard did not come back"
+[ "$(api_run)" = "$api_before" ] || fail "restarting the dashboard also restarted the API"
 [ "$(login)" = 200 ] || fail "login after restart failed"  # sessions end on restart by design
 curl -skN -m 90 -b "$jar" -H "Last-Event-ID: $last" "$B/api/jobs/$job/events" > "$work/sse2.txt" || true
 first=$(grep '^id: ' "$work/sse2.txt" | head -1 | cut -d' ' -f2 | tr -dc '0-9')

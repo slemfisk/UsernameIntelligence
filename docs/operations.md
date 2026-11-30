@@ -88,13 +88,17 @@ docker compose ps        # all three healthy
 **Rotating the operator password:**
 1. Run `npm run hash-password` (or `npm run hash-password -- --cost 17` for N=2^17).
 2. Put the result in `web.env`.
-3. Run `docker compose up -d web`.
+3. Run `docker compose up -d --no-deps web`.
 
 The restart ends every session, so nobody stays signed in under the old password. scrypt's
 parameters live in the hash itself; verification accepts N from 2^10 to 2^20.
 
-**Rotating `UI_SESSION_SECRET`:** change it in `web.env` and run `docker compose up -d web`.
-Every cookie and CSRF token becomes invalid.
+**Rotating `UI_SESSION_SECRET`:** change it in `web.env` and run
+`docker compose up -d --no-deps web`. Every cookie and CSRF token becomes invalid.
+
+Always pass `--no-deps` when restarting only the dashboard: some Compose versions otherwise
+recreate the `api` dependency too, and a stopping API records every running scan as
+`cancelled` (seen in hosted CI run 46452097112).
 
 **Rotating the dashboard's API key:** generate a new token, put it in both `api.env`
 (`dashboard:<new>`) and `web.env` (`UI_API_TOKEN`), then run `docker compose up -d api web`.
