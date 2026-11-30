@@ -49,7 +49,27 @@ Results: see §4. They are filled in from the GitHub API after the run; nothing 
 
 ## 4. Results
 
-_Filled in from `gh run view` after the push._
+Recorded from the GitHub API (`gh run view 46432968788`):
+
+| Field | Value |
+|---|---|
+| Workflow run ID | **46432968788** (`https://github.com/slemfisk/UsernameIntelligence/actions/runs/46432968788`) |
+| Commit | `5cf4403ed161a968b4ddcf272b4f92fbcf16ab52` (the release candidate) |
+| Branch | `release/phase-10` |
+| Trigger | `push` |
+| Created | 2026-11-30T13:53:13Z |
+| `python`, `web`, `secrets`, `audit` | **failure** after 2 s; **0 steps executed** |
+| `images`, `integration` | skipped (they depend on `python` and `web`) |
+| GitHub annotation on every started job | *"The job was not started because your account is locked due to a billing issue."* |
+| Artifacts | none (no step ran) |
+| **Final status** | **failure: no job executed. This is not a test result.** |
+
+**Conclusion:** the workflow is configured and was triggered on the real repository, but the
+hosting account cannot run jobs. This says nothing about whether the code passes in CI, so the
+hosted-CI gate stays **open**. Pushing this documentation commit triggers another run, which will
+be refused the same way until the account owner resolves the billing lock (§5). The local
+equivalent of every job passed (`docs/release-readiness.md` §15), but a local run does not
+satisfy this gate.
 
 ## 5. Remaining actions for the repository owner
 

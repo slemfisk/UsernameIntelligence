@@ -1,7 +1,8 @@
 # Release readiness report
 
 - **Report version:** RR-2 (Phase 10), superseding RR-1 (Phase 9). **Date:** 2026-11-30.
-- **Release candidate:** branch `release/phase-10`, commit recorded in §11 and §15.
+- **Release candidate:** branch `release/phase-10`, commit `5cf4403ed161a968b4ddcf272b4f92fbcf16ab52`.
+  This report's own updates after that commit are documentation only.
 - **Readers:** the operator, the release reviewer, and whoever is authorized to accept risk.
 
 This is the authoritative release-readiness document. It gives no overall percentage or score:
@@ -29,7 +30,7 @@ risks (§20).
 
 | Gate | Status |
 |---|---|
-| Hosted CI on the real repository | **not passed**: see §11 |
+| Hosted CI on the real repository | **not passed**: run 46432968788 executed no job (account billing lock) |
 | Authorized live evaluation | **not performed**: no authorization, no test accounts |
 | Dataset with real verification evidence | **1 site, 0 verified** |
 | Independent security assessment | **not performed** |
@@ -174,10 +175,14 @@ conditions and report fields are in `docs/phase-10/live-evaluation-protocol.md`.
 
 ## 11. Hosted CI status
 
-See `docs/phase-10/hosted-ci-validation.md` §4 for the run ID, commit, jobs and result.
-- **Earlier runs (2026-11-29):** triggered seven times; GitHub never started a job because of
-  a billing lock on the account.
-- **Phase 10:** the release branch was pushed to trigger a run.
+- **Phase 10 run:** **run 46432968788**, commit `5cf4403`, branch `release/phase-10`, trigger
+  `push`, 2026-11-30T13:53Z.
+  - **Result:** failure with **0 steps executed**. GitHub's annotation on every job: *"The job was
+    not started because your account is locked due to a billing issue."*
+  - `images` and `integration` were skipped; there are no artifacts.
+- **Earlier runs:** the same happened to all seven runs on 2026-11-29.
+
+Details: `docs/phase-10/hosted-ci-validation.md`.
 
 **Until a run on the release candidate commit completes with every job green, this gate is
 open.**
@@ -218,9 +223,9 @@ Details: `docs/phase-10/operational-readiness.md`.
 
 ## 15. Test matrix
 
-Run on 2026-11-30 against the release-candidate tree. The commit SHA is recorded in
-`docs/phase-10/hosted-ci-validation.md`; the tree was not changed between this run and the
-commit.
+Run on 2026-11-30 against the release-candidate tree, committed as `5cf4403`. Between this run
+and the commit, only documentation changed: this report, two Phase 10 documents, and the removal
+of a local temp-file path from an evidence file.
 
 - **Windows:** Windows 11 (10.0.26300), Python 3.12.10, Node 24.19.0.
 - **Linux:** Debian `python:3.12-slim` (glibc 2.41) in Docker 29.9.3 on WSL2 kernel 6.18.
@@ -276,7 +281,7 @@ The full log is kept with the release evidence (`docs/evidence/phase-10-final-ma
 
 | ID | Severity | Finding | Evidence | Remediation |
 |---|---|---|---|---|
-| ENG-1 | High | Hosted CI has not passed on the release candidate | §11 | resolve the billing lock if it persists; re-run; all jobs green |
+| ENG-1 | High | Hosted CI has not passed on the release candidate: run 46432968788 started no job (billing lock) | §11 | resolve the billing lock if it persists; re-run; all jobs green |
 | ENG-4 | Medium | `main` has no branch protection; SHA pinning not enforced by the repository | GitHub API, `repository-audit.md` | require the CI checks, forbid force-push, enable SHA-pinning enforcement |
 | DET-1 | High | No authorized live evaluation | §9 | authorization, test accounts, `quality live` |
 | DET-2 | Medium | No independent detection validation; holdout partly seen | §7 | independent reviewer and a new corpus |
